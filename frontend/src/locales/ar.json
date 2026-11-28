@@ -1,5 +1,6 @@
 {
   "common": {
+    "required": "مطلوب",
     "save": "حفظ",
     "cancel": "إلغاء",
     "invalidDateRange": "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية. برجاء تصحيح نطاق التاريخ.",
@@ -214,7 +215,7 @@
     "outstandingSupplyInvoices": "فواتير توريد غير مسددة",
     "procurementStatus": "حالة المشتريات",
     "procurementCenter": "مركز المشتريات",
-    "activeRfqs": "عروض أسعار نشطة (RFQs)",
+    "activeRfqs": "طلبات عروض الأسعار النشطة",
     "pendingPurchaseOrders": "أوامر شراء معلقة",
     "inventoryHealth": "حالة المخزون",
     "stockBalances": "أرصدة المخزون",
@@ -304,7 +305,8 @@
       "negotiation": "تفاوض",
       "proposal": "عرض سعر",
       "closedWon": "صفقة رابحة",
-      "closedLost": "صفقة خاسرة"
+      "closedLost": "صفقة خاسرة",
+      "discovery": "استكشاف"
     },
     "priorities": {
       "low": "منخفضة",

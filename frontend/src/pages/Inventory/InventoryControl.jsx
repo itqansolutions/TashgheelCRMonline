@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import Modal from '../../components/Common/Modal';
 import WarehouseSubNav from '../../components/Warehouse/WarehouseSubNav';
 import { useLanguage } from '../../context/LanguageContext';
+const REF_AR = { manual: 'يدوي', delivery_note: 'إذن تسليم', invoice: 'فاتورة', sales_return: 'مرتجع مبيعات', goods_receipt: 'إذن استلام', purchase: 'فاتورة شراء', purchase_invoice: 'فاتورة شراء', transfer: 'تحويل', adjustment: 'تسوية', sales_order: 'أمر بيع', opening: 'رصيد افتتاحي' };
+const refTypeLabel = (rt) => { if (!rt) return rt; const lang = localStorage.getItem('itqan_lang') || localStorage.getItem('lang') || 'ar'; return lang === 'ar' ? (REF_AR[String(rt).toLowerCase()] || rt) : rt; };
 
 const InventoryControl = () => {
     const { t, isRTL } = useLanguage();
@@ -197,7 +199,7 @@ const InventoryControl = () => {
                                 </td>
                                 <td>
                                     <span style={{ fontSize: '12px', fontWeight: 700, padding: '4px 8px', background: 'rgba(0,0,0,0.05)', borderRadius: '6px', textTransform: 'uppercase' }}>
-                                        {mov.reference_type || t('inventory.control.manual')}
+                                        {refTypeLabel(mov.reference_type) || t('inventory.control.manual')}
                                     </span>
                                     {mov.reference_id && <span className="num-en" style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '0 6px' }}>#{mov.reference_id}</span>}
                                 </td>

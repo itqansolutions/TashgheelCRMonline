@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import { TrendingUp, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, DollarSign, Package, AlertCircle } from 'lucide-react';
 import WarehouseSubNav from '../../components/Warehouse/WarehouseSubNav';
 import { useLanguage } from '../../context/LanguageContext';
+const REF_AR = { manual: 'يدوي', delivery_note: 'إذن تسليم', invoice: 'فاتورة', sales_return: 'مرتجع مبيعات', goods_receipt: 'إذن استلام', purchase: 'فاتورة شراء', purchase_invoice: 'فاتورة شراء', transfer: 'تحويل', adjustment: 'تسوية', sales_order: 'أمر بيع', opening: 'رصيد افتتاحي' };
+const arRef = (rt) => { const lang = localStorage.getItem('itqan_lang') || localStorage.getItem('lang') || 'ar'; return lang === 'ar' ? (REF_AR[String(rt).toLowerCase()] || String(rt).toUpperCase()) : String(rt).toUpperCase(); };
 
 const TransactionImpact = () => {
   const { t, isRTL } = useLanguage();
@@ -28,7 +30,7 @@ const TransactionImpact = () => {
           return {
             id: m.id || i + 1,
             rawType: isInbound ? 'inbound' : isOutbound ? 'outbound' : 'transfer',
-            reference: m.reference_number || (m.reference_type ? `${m.reference_type.toUpperCase()}-${m.reference_id || m.id}` : `MOV-${m.id}`),
+            reference: m.reference_number || (m.reference_type ? `${arRef(m.reference_type)}-${m.reference_id || m.id}` : `MOV-${m.id}`),
             product: m.product_name || t('inventory.transactionImpact.defaultProduct'),
             qty: isInbound ? `+${qty}` : isOutbound ? `-${qty}` : `${qty}`,
             unit_cost: unitCost,

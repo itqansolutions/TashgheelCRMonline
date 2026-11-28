@@ -8,6 +8,7 @@ import Modal from '../components/Common/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import WarehouseSubNav from '../components/Warehouse/WarehouseSubNav';
+const defUnit = () => ((localStorage.getItem('itqan_lang') || localStorage.getItem('lang') || 'ar') === 'ar' ? 'قطعة' : 'piece');
 
 const Products = () => {
   const { t, isRTL } = useLanguage();
@@ -24,7 +25,7 @@ const Products = () => {
     cost_price: 0,
     selling_price: 0,
     category: '',
-    unit: 'piece',
+    unit: defUnit(),
     is_inventory_item: true
   });
 
@@ -42,12 +43,12 @@ const Products = () => {
         cost_price: product.cost_price || 0,
         selling_price: product.selling_price || 0,
         category: product.category || '',
-        unit: product.unit || 'piece',
+        unit: product.unit || defUnit(),
         is_inventory_item: product.is_inventory_item !== false
       });
     } else {
       setEditingProduct(null);
-      setFormData({ name: '', sku: '', description: '', cost_price: 0, selling_price: 0, category: '', unit: 'piece', is_inventory_item: true });
+      setFormData({ name: '', sku: '', description: '', cost_price: 0, selling_price: 0, category: '', unit: defUnit(), is_inventory_item: true });
     }
     setIsModalOpen(true);
   };
@@ -97,7 +98,7 @@ const Products = () => {
       )
     },
     { key: 'sku', label: t('inventory.products.sku'), render: (val) => <span className="num-en">{val || '—'}</span> },
-    { key: 'unit', label: t('inventory.products.unit'), render: (val) => val || t('inventory.products.piece') },
+    { key: 'unit', label: t('inventory.products.unit'), render: (val) => (val === 'piece' ? t('inventory.products.piece') : val) || t('inventory.products.piece') },
     { key: 'is_inventory_item', label: t('inventory.products.inventoryType'), render: (val) => val === false ? t('inventory.products.serviceNonStock') : t('inventory.products.stockItem') },
     { key: 'category', label: t('inventory.products.category') },
     { 

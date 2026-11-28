@@ -43,7 +43,10 @@ const GeneralDashboard = ({ data, timeFilter, setTimeFilter, modules }) => {
       proposal: 'proposal',
       quotation: 'proposal',
       closedwon: 'closedWon',
-      closedlost: 'closedLost'
+      closedlost: 'closedLost',
+      won: 'closedWon',
+      lost: 'closedLost',
+      discovery: 'discovery'
     };
     const translationKey = stageMap[key];
     if (translationKey) {
@@ -150,7 +153,7 @@ const GeneralDashboard = ({ data, timeFilter, setTimeFilter, modules }) => {
         {finance.accessible ? (
           <div className="dashboard-card">
             <div className="card-header">
-              <h3>{t('dashboard.salesPerformancePeriod', { period: finance.periodLabel || getTimeFilterLabel(timeFilter) })}</h3>
+              <h3>{t('dashboard.salesPerformancePeriod', { period: getTimeFilterLabel(timeFilter) })}</h3>
               <button className="text-btn" onClick={() => navigate('/finance')}>
                 {t('dashboard.viewInvoices')} <ChevronRight size={14} className="rtl-flip" />
               </button>
