@@ -201,7 +201,7 @@ exports.getTargets = async (req, res) => {
       } else {
         filterDeptIds = accessibleDeptIds;
       }
-    } else {
+    } else if (userRole !== 'admin') {
       // Sales / Employee: Strictly own individual targets
       filterUserId = req.user.id;
     }
