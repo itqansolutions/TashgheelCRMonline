@@ -127,7 +127,7 @@ const VendorStatementModal = ({ vendor, onClose }) => {
                   <tbody>
                     {data.transactions.map((tx, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                        <td className="num-en" style={{ padding: '10px 12px', color: '#64748b' }}>{new Date(tx.date).toLocaleDateString(isRTL ? 'ar-EG-u-nu-latn' : 'en-US')}</td>
+                        <td className="num-en" style={{ padding: '10px 12px', color: '#64748b' }}>{new Date(tx.date).toLocaleDateString(isRTL ? 'en-GB' : 'en-US')}</td>
                         <td style={{ padding: '10px 12px', fontWeight: 600 }}>{(() => { const p = String(tx.type || '').split(' / '); return p.length > 1 ? (isRTL ? p[1] : p[0]) : tx.type; })()}</td>
                         <td className="num-en" style={{ padding: '10px 12px', fontFamily: 'monospace', fontWeight: 700, color: '#0ea5e9' }}>{isRTL ? String(tx.reference || '').replace(/^PINV-/, 'ف-ش-').replace(/^PV-/, 'س-') : tx.reference}</td>
                         <td className="num-en" style={{ padding: '10px 12px', textAlign: isRTL ? 'left' : 'right', fontWeight: 700, color: tx.debit > 0 ? '#0ea5e9' : '#94a3b8' }}>
