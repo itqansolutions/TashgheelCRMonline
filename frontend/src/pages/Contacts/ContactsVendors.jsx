@@ -86,21 +86,21 @@ const VendorStatementModal = ({ vendor, onClose }) => {
                   <div className="summary-item">
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>{t('vendors.totalPurchases')}</span>
                     <div className="summary-val num-en" style={{ fontSize: '20px', fontWeight: 800, color: '#0ea5e9' }}>
-                      {fmt(data.summary.total_purchases)} EGP
+                      {fmt(data.summary.total_purchases)} {t('common.currency', 'EGP')}
                     </div>
                   </div>
 
                   <div className="summary-item">
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>{t('vendors.totalPaid')}</span>
                     <div className="summary-val num-en" style={{ fontSize: '20px', fontWeight: 800, color: '#16a34a' }}>
-                      {fmt(data.summary.total_paid)} EGP
+                      {fmt(data.summary.total_paid)} {t('common.currency', 'EGP')}
                     </div>
                   </div>
 
                   <div className="summary-item">
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>{t('vendors.outstandingDue')}</span>
                     <div className="summary-val num-en" style={{ fontSize: '20px', fontWeight: 800, color: data.summary.outstanding_balance > 0 ? '#dc2626' : '#16a34a' }}>
-                      {fmt(data.summary.outstanding_balance)} EGP
+                      {fmt(data.summary.outstanding_balance)} {t('common.currency', 'EGP')}
                     </div>
                   </div>
                 </div>
@@ -127,9 +127,9 @@ const VendorStatementModal = ({ vendor, onClose }) => {
                   <tbody>
                     {data.transactions.map((tx, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                        <td className="num-en" style={{ padding: '10px 12px', color: '#64748b' }}>{new Date(tx.date).toLocaleDateString('en-US')}</td>
-                        <td style={{ padding: '10px 12px', fontWeight: 600 }}>{tx.type}</td>
-                        <td className="num-en" style={{ padding: '10px 12px', fontFamily: 'monospace', fontWeight: 700, color: '#0ea5e9' }}>{tx.reference}</td>
+                        <td className="num-en" style={{ padding: '10px 12px', color: '#64748b' }}>{new Date(tx.date).toLocaleDateString(isRTL ? 'ar-EG-u-nu-latn' : 'en-US')}</td>
+                        <td style={{ padding: '10px 12px', fontWeight: 600 }}>{(() => { const p = String(tx.type || '').split(' / '); return p.length > 1 ? (isRTL ? p[1] : p[0]) : tx.type; })()}</td>
+                        <td className="num-en" style={{ padding: '10px 12px', fontFamily: 'monospace', fontWeight: 700, color: '#0ea5e9' }}>{isRTL ? String(tx.reference || '').replace(/^PINV-/, 'ف-ش-').replace(/^PV-/, 'س-') : tx.reference}</td>
                         <td className="num-en" style={{ padding: '10px 12px', textAlign: isRTL ? 'left' : 'right', fontWeight: 700, color: tx.debit > 0 ? '#0ea5e9' : '#94a3b8' }}>
                           {tx.debit > 0 ? `${fmt(tx.debit)}` : '—'}
                         </td>
@@ -137,7 +137,7 @@ const VendorStatementModal = ({ vendor, onClose }) => {
                           {tx.credit > 0 ? `${fmt(tx.credit)}` : '—'}
                         </td>
                         <td className="num-en" style={{ padding: '10px 12px', textAlign: isRTL ? 'left' : 'right', fontWeight: 800, color: tx.running_balance > 0 ? '#dc2626' : '#16a34a' }}>
-                          {fmt(tx.running_balance)} EGP
+                          {fmt(tx.running_balance)} {t('common.currency', 'EGP')}
                         </td>
                       </tr>
                     ))}

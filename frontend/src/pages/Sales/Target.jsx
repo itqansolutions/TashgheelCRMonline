@@ -44,7 +44,16 @@ const Target = () => {
   });
 
   const PERIOD_VALUES = targetPeriods(targets, selectedPeriod, form.period);
-  const getPeriodLabel = (value) => value === 'All Periods' ? t('sales.targets.allPeriods') : value;
+  const MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const periodAr = (value) => {
+    if (!isRTL || !value) return value;
+    let m = String(value).match(/^(\d{4})-Q([1-4])$/);
+    if (m) return `الربع ${m[2]} ${m[1]}`;
+    m = String(value).match(/^(\d{4})-(\d{2})$/);
+    if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${MONTHS_AR[Number(m[2]) - 1]} ${m[1]}`;
+    return value;
+  };
+  const getPeriodLabel = (value) => value === 'All Periods' ? t('sales.targets.allPeriods') : periodAr(value);
 
   const fetchTargets = async () => {
     const currentRequest = ++requestId.current;
@@ -272,7 +281,7 @@ const Target = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '20px' }}>
           <div>
             <span style={{ fontSize: '12px', fontWeight: 800, color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              {t('sales.targets.teamBannerTitle', { period: selectedPeriod })}
+              {t('sales.targets.teamBannerTitle', { period: periodAr(selectedPeriod) })}
             </span>
             <h2 style={{ margin: '4px 0 0 0', fontSize: '28px', fontWeight: 800 }}>
               <span className="num-en">{totalAchievedValueSum.toLocaleString()}</span> {currency}
@@ -368,7 +377,7 @@ const Target = () => {
                         {trg.salesman_name || t('sales.targets.salesRep')}
                       </h3>
                       <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                        {t('sales.targets.targetPeriod')}: <span className="num-en">{trg.period}</span>
+                        {t('sales.targets.targetPeriod')}: <span className="num-en">{periodAr(trg.period)}</span>
                       </span>
                     </div>
 
@@ -501,7 +510,7 @@ const Target = () => {
                   <Award size={18} /> {t('sales.targets.drawerTitle')}
                 </h3>
                 <span style={{ fontSize: '12px', color: '#bae6fd', fontWeight: 600 }}>
-                  {t('sales.targets.drawerSubtitle', { name: performanceData?.salesman?.name, period: performanceData?.period || selectedPeriod })}
+                  {t('sales.targets.drawerSubtitle', { name: performanceData?.salesman?.name, period: periodAr(performanceData?.period || selectedPeriod) })}
                 </span>
               </div>
               <button onClick={() => setShowPerformanceModal(false)} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', borderRadius: '8px', padding: '6px', cursor: 'pointer' }}>
