@@ -30,7 +30,7 @@ const TransactionImpact = () => {
           return {
             id: m.id || i + 1,
             rawType: isInbound ? 'inbound' : isOutbound ? 'outbound' : 'transfer',
-            reference: m.reference_number || (m.reference_type ? `${arRef(m.reference_type)}-${m.reference_id || m.id}` : `MOV-${m.id}`),
+            reference: m.reference_number || (m.reference_type ? `${arRef(m.reference_type)}-${m.reference_id || m.id}` : `${(localStorage.getItem('itqan_lang') || localStorage.getItem('lang') || 'ar') === 'ar' ? 'حركة' : 'MOV'}-${m.id}`),
             product: m.product_name || t('inventory.transactionImpact.defaultProduct'),
             qty: isInbound ? `+${qty}` : isOutbound ? `-${qty}` : `${qty}`,
             unit_cost: unitCost,

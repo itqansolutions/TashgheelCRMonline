@@ -74,6 +74,8 @@ const CustomerSearchSelect = ({
     setSearchQuery('');
   };
 
+  const ENTITY_AR = { customer: 'عميل', lead: 'عميل محتمل', company: 'شركة', individual: 'فرد', vendor: 'مورد', prospect: 'عميل محتمل', client: 'عميل' };
+  const entityLabel = (v) => (isRTL && v ? (ENTITY_AR[String(v).toLowerCase()] || v) : v);
   const defaultPlaceholder = t('customers.searchSelectPlaceholder', isRTL ? 'اختر العميل (بحث بالاسم، رقم الموبايل أو الفئة)...' : 'Select customer (search by name, phone or category)...');
 
   return (
@@ -181,7 +183,7 @@ const CustomerSearchSelect = ({
                 }}
               >
                 <Tag size={10} />
-                {selectedCustomer.classification_name || selectedCustomer.entity_type}
+                {selectedCustomer.classification_name || entityLabel(selectedCustomer.entity_type)}
               </span>
             )}
           </div>
@@ -363,7 +365,7 @@ const CustomerSearchSelect = ({
                             }}
                           >
                             <Tag size={9} />
-                            {c.classification_name || c.entity_type}
+                            {c.classification_name || entityLabel(c.entity_type)}
                           </span>
                         )}
                       </div>

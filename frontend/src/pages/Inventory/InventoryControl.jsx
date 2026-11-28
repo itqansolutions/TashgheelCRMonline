@@ -170,7 +170,7 @@ const InventoryControl = () => {
                         ) : movements.map(mov => (
                             <tr key={mov.id}>
                                 <td style={{ fontWeight: 600, color: 'var(--text-muted)' }}>
-                                    <span className="num-en">MOV-{String(mov.id).padStart(4, '0')}</span>
+                                    <span className="num-en">{isRTL ? 'حركة' : 'MOV'}-{String(mov.id).padStart(4, '0')}</span>
                                 </td>
                                 <td>
                                     <span className={`badge badge-${mov.type}`}>

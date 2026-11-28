@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import { CreditCard, Package, ArrowDownLeft, ArrowUpRight, History, Calendar, DollarSign, Layers } from 'lucide-react';
 import WarehouseSubNav from '../../components/Warehouse/WarehouseSubNav';
 import { useLanguage } from '../../context/LanguageContext';
+const REF_AR = { manual: 'يدوي', invoice_reversal: 'عكس فاتورة', delivery_note_reversal: 'عكس إذن تسليم', sales_return_reversal: 'عكس مرتجع', delivery_note: 'إذن تسليم', invoice: 'فاتورة', sales_return: 'مرتجع مبيعات', goods_receipt: 'إذن استلام', purchase: 'فاتورة شراء', purchase_invoice: 'فاتورة شراء', transfer: 'تحويل', adjustment: 'تسوية', sales_order: 'أمر بيع', opening: 'رصيد افتتاحي', doc: 'مستند', mov: 'حركة' };
+const arDocNo = (no, isRTL) => { if (!isRTL || !no) return no; const m = String(no).match(/^([A-Za-z_]+)-(.+)$/); return m ? `${REF_AR[m[1].toLowerCase()] || m[1]}-${m[2]}` : no; };
 
 const ItemCard = () => {
   const { t, isRTL } = useLanguage();
@@ -169,10 +171,10 @@ const ItemCard = () => {
                     <span className="num-en">{log.date ? new Date(log.date).toLocaleString('en-GB') : '—'}</span>
                   </td>
                   <td style={{ padding: '14px 18px', fontFamily: 'monospace', fontWeight: 800, color: '#0ea5e9' }}>
-                    <span className="num-en">{log.doc_no}</span>
+                    <span className="num-en">{arDocNo(log.doc_no, isRTL)}</span>
                   </td>
                   <td style={{ padding: '14px 18px', fontWeight: 700, color: '#1e293b' }}>
-                    {log.type}
+                    {['in','out','transfer','adjustment'].includes(String(log.type).toLowerCase()) ? t(`inventory.control.types.${String(log.type).toLowerCase()}`) : log.type}
                   </td>
                   <td style={{ padding: '14px 18px', fontSize: '13px', color: '#475569' }}>
                     🏢 {log.warehouse}
