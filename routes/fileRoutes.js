@@ -29,13 +29,13 @@ const storage = multer.diskStorage({
 
 // File Filter (for specific types)
 const fileFilter = (req, file, cb) => {
-  const allowedExtensions = ['.jpeg', '.jpg', '.png', '.pdf', '.docx', '.doc', '.webp', '.svg', '.gif'];
+  const allowedExtensions = ['.jpeg', '.jpg', '.png', '.pdf', '.docx', '.doc', '.webp', '.svg', '.gif', '.xlsx', '.xls', '.csv'];
   const ext = path.extname(file.originalname).toLowerCase();
 
   if (allowedExtensions.includes(ext) || (file.mimetype && file.mimetype.startsWith('image/'))) {
     return cb(null, true);
   } else {
-    cb(new Error('File type not supported! (Allowed: JPEG, JPG, PNG, WEBP, SVG, GIF, PDF, DOCX, DOC)'));
+    cb(new Error('File type not supported! (Allowed: JPEG, JPG, PNG, WEBP, SVG, GIF, PDF, DOCX, DOC, XLSX, XLS, CSV)'));
   }
 };
 

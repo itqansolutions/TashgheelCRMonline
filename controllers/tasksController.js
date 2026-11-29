@@ -4,6 +4,56 @@ const notificationService = require('../services/notificationService');
 const { logCreate, logUpdate, logDelete } = require('../services/loggerService');
 const { logActivity } = require('../utils/activityLogger');
 
+
+// ---- Multiple linked records (task_links, migration 036). Degrades to the single
+// parent_type/parent_id link if the table is not there yet.
+const LINK_TYPES = ['customer', 'deal', 'unit'];
+const normalizeLinks = (body) => {
+  const out = [];
+  const seen = new Set();
+  const push = (type, id) => {
+    if (!type || id === undefined || id === null || String(id).trim() === '') return;
+    const t = String(type).toLowerCase();
+    if (!LINK_TYPES.includes(t)) return;
+    const k = t + ':' + String(id);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ type: t, id: String(id) });
+  };
+  if (Array.isArray(body.links)) body.links.forEach(l => l && push(l.type, l.id));
+  else push(body.parent_type, body.parent_id);
+  return out.slice(0, 50);
+};
+const saveLinks = async (client, taskId, tenantId, links) => {
+  try {
+    await client.query('SAVEPOINT task_links_sp');
+    await client.query('DELETE FROM task_links WHERE task_id = $1', [taskId]);
+    for (const l of links) {
+      await client.query('INSERT INTO task_links (task_id, link_type, link_id, tenant_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [taskId, l.type, l.id, tenantId]);
+    }
+    await client.query('RELEASE SAVEPOINT task_links_sp');
+  } catch (e) {
+    await client.query('ROLLBACK TO SAVEPOINT task_links_sp').catch(() => {});
+    console.warn('[Tasks] task_links not saved (table missing?):', e.message);
+  }
+};
+const withLinks = async (rows, tenantId) => {
+  const ids = rows.map(r => r.id);
+  let byTask = {};
+  if (ids.length) {
+    try {
+      const r = await db.query('SELECT task_id, link_type, link_id FROM task_links WHERE task_id = ANY($1::int[]) AND tenant_id::text = $2::text', [ids, String(tenantId)]);
+      r.rows.forEach(x => { (byTask[x.task_id] = byTask[x.task_id] || []).push({ type: x.link_type, id: x.link_id }); });
+    } catch (e) { byTask = {}; }
+  }
+  rows.forEach(t => {
+    let l = byTask[t.id];
+    if (!l || !l.length) l = (t.parent_type && t.parent_id) ? [{ type: t.parent_type, id: String(t.parent_id) }] : [];
+    t.links = l;
+  });
+  return rows;
+};
+
 // @desc    Get all tasks
 // @route   GET /api/tasks
 // @access  Private
@@ -107,7 +157,7 @@ exports.getTasks = async (req, res) => {
       }
     }
 
-    res.json({ status: 'success', data: result.rows });
+    res.json({ status: 'success', data: await withLinks(result.rows, tenant_id) });
   } catch (err) {
     console.error('getTasks Error:', err.message);
     res.status(500).json({ status: 'error', message: 'Server error retrieving tasks' });
@@ -147,7 +197,7 @@ exports.getTaskById = async (req, res) => {
       return res.status(404).json({ status: 'error', message: 'Task not found or unauthorized' });
     }
 
-    res.json({ status: 'success', data: result.rows[0] });
+    res.json({ status: 'success', data: (await withLinks([result.rows[0]], tenant_id))[0] });
   } catch (err) {
     console.error('getTaskById Error:', err.message);
     res.status(500).json({ status: 'error', message: 'Server error' });
@@ -176,10 +226,15 @@ exports.createTask = async (req, res) => {
     
     const result = await client.query(
       'INSERT INTO tasks (title, description, priority, status, status_id, assigned_to, director_id, created_by, parent_type, parent_id, due_date, tenant_id, branch_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *',
-      [title, description, priority || 'medium', status || 'todo', status_id || null, assigned_to || null, director_id || null, req.user.id, parent_type, parent_id, due_date || null, tenant_id, branch_id]
+      [title, description, priority || 'medium', status || 'todo', status_id || null, assigned_to || null, director_id || null, req.user.id, null, null, due_date || null, tenant_id, branch_id]
     );
 
     const taskId = result.rows[0].id;
+    const newLinks = normalizeLinks(req.body);
+    if (newLinks.length) {
+      await client.query('UPDATE tasks SET parent_type=$1, parent_id=$2 WHERE id=$3', [newLinks[0].type, newLinks[0].id, taskId]);
+      await saveLinks(client, taskId, tenant_id, newLinks);
+    }
 
     if (follower_ids && Array.isArray(follower_ids)) {
       for (const userId of follower_ids) {
@@ -327,7 +382,7 @@ exports.updateTask = async (req, res) => {
     }
 
     const taskFields = ['title', 'description', 'priority', 'status', 'status_id',
-      'assigned_to', 'director_id', 'parent_type', 'parent_id', 'due_date'];
+      'assigned_to', 'director_id', ...(Array.isArray(req.body.links) ? [] : ['parent_type', 'parent_id']), 'due_date'];
     const nullableIds = new Set(['status_id', 'assigned_to', 'director_id', 'due_date']);
     const suppliedFields = taskFields.filter(field => Object.prototype.hasOwnProperty.call(req.body, field));
     const values = suppliedFields.map(field => nullableIds.has(field) ? (req.body[field] || null) : req.body[field]);
@@ -338,6 +393,12 @@ exports.updateTask = async (req, res) => {
       `UPDATE tasks SET ${assignments.join(', ')} WHERE id = $${offset + 1} AND tenant_id::text = $${offset + 2}::text AND branch_id::text = $${offset + 3}::text RETURNING *`,
       [...values, req.params.id, tenant_id, branch_id]
     );
+
+    if (Array.isArray(req.body.links)) {
+      const upLinks = normalizeLinks(req.body);
+      await client.query('UPDATE tasks SET parent_type=$1, parent_id=$2 WHERE id=$3', [upLinks[0] ? upLinks[0].type : null, upLinks[0] ? upLinks[0].id : null, req.params.id]);
+      await saveLinks(client, req.params.id, tenant_id, upLinks);
+    }
 
     // An omitted follower list means unchanged; an explicit [] clears it.
     if (Array.isArray(follower_ids)) {

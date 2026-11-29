@@ -9,7 +9,7 @@ import {
   Plus, CheckSquare, Calendar, Flag, User, Clock, 
   AlertTriangle, CheckCircle2, Circle, PlayCircle,
   ChevronDown, ChevronUp, Filter, LayoutGrid, List,
-  Building, Briefcase, Tag, Trash2, Edit3, X, Users
+  Building, Briefcase, Tag, Trash2, Edit3, X, Users, Paperclip, FileText
 } from 'lucide-react';
 import Modal from '../components/Common/Modal';
 import ActivityTimeline from '../components/Common/ActivityTimeline';
@@ -90,12 +90,13 @@ const TaskCard = ({ task, onEdit, onDelete, onStatusChange, taskStatuses, onCrea
               <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>{task.in_charge_name}</span>
             </div>
           )}
-          {task.parent_type && task.parent_id && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#eff6ff', padding: '3px 8px', borderRadius: '20px' }}>
-              {task.parent_type === 'unit' ? <Building size={11} color="#2563eb"/> : <Briefcase size={11} color="#2563eb"/>}
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#2563eb' }}>{parentLabel || task.parent_type}</span>
+          {(task.links || []).slice(0, 2).map(l => (
+            <div key={`${l.type}-${l.id}`} style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#eff6ff', padding: '3px 8px', borderRadius: '20px' }}>
+              {l.type === 'unit' ? <Building size={11} color="#2563eb"/> : <Briefcase size={11} color="#2563eb"/>}
+              <span style={{ fontSize: '11px', fontWeight: 600, color: '#2563eb' }}>{getParentLabel ? getParentLabel(l.type, l.id) : l.type}</span>
             </div>
-          )}
+          ))}
+          {(task.links || []).length > 2 && (<span style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb' }}>+{task.links.length - 2}</span>)}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {dueStat && (
@@ -139,8 +140,12 @@ const Tasks = () => {
   const [formData, setFormData] = useState({
     title: '', description: '', priority: 'medium', status_id: '',
     due_date: '', assigned_to: '', director_id: '', follower_ids: [],
-    parent_type: '', parent_id: ''
+    parent_type: '', parent_id: '', links: []
   });
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [existingFiles, setExistingFiles] = useState([]);
+  const [linkPick, setLinkPick] = useState({ type: '', id: '' });
+  const [saving, setSaving] = useState(false);
 
   const fetchTasks = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -189,12 +194,16 @@ const Tasks = () => {
         due_date: task.due_date ? new Date(task.due_date).toISOString().split('T')[0] : '',
         assigned_to: task.assigned_to || '', director_id: task.director_id || '',
         follower_ids: task.followers ? task.followers.map(f => f.user_id) : [],
-        parent_type: task.parent_type || '', parent_id: task.parent_id || ''
+        parent_type: task.parent_type || '', parent_id: task.parent_id || '',
+        links: (task.links && task.links.length) ? task.links : ((task.parent_type && task.parent_id) ? [{ type: task.parent_type, id: String(task.parent_id) }] : [])
       });
+      setPendingFiles([]); setExistingFiles([]); setLinkPick({ type: '', id: '' });
+      api.get(`/files/task/${task.id}`).then(r => setExistingFiles(r.data?.data || [])).catch(() => {});
     } else {
       setEditingTask(null);
       const defaultStatus = taskStatuses.find(s => s.order_index === 0) || taskStatuses[0];
-      setFormData({ title: '', description: '', priority: 'medium', status_id: defaultStatus ? defaultStatus.id : '', due_date: '', assigned_to: '', director_id: '', follower_ids: [], parent_type: '', parent_id: '' });
+      setFormData({ title: '', description: '', priority: 'medium', status_id: defaultStatus ? defaultStatus.id : '', due_date: '', assigned_to: '', director_id: '', follower_ids: [], parent_type: '', parent_id: '', links: [] });
+      setPendingFiles([]); setExistingFiles([]); setLinkPick({ type: '', id: '' });
     }
     setIsModalOpen(true);
   };
@@ -202,27 +211,67 @@ const Tasks = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title.trim()) return toast.error(t('tasks.toastTitleReq'));
+    if (saving) return;
+    setSaving(true);
     try {
       const cleanData = {
         ...formData,
         assigned_to: formData.assigned_to || null,
         director_id: formData.director_id || null,
-        parent_id: formData.parent_id || null,
-        parent_type: formData.parent_type || null,
+        parent_id: formData.links[0]?.id || null,
+        parent_type: formData.links[0]?.type || null,
+        links: formData.links,
         due_date: formData.due_date || null,
       };
+      let taskId = editingTask?.id;
       if (editingTask) {
         await api.put(`/tasks/${editingTask.id}`, cleanData);
-        toast.success(t('tasks.toastSaved'));
       } else {
-        await api.post('/tasks', cleanData);
-        toast.success(t('tasks.toastSaved'));
+        const created = await api.post('/tasks', cleanData);
+        taskId = created.data?.data?.id;
       }
+      if (taskId && pendingFiles.length) {
+        try {
+          const fd = new FormData();
+          fd.append('linked_type', 'task');
+          fd.append('linked_id', String(taskId));
+          pendingFiles.forEach(f => fd.append('files', f));
+          await api.post('/files/upload-multiple', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        } catch (upErr) {
+          toast.error(upErr.response?.data?.message || 'Task saved, but attachments failed to upload');
+          fetchTasks(false);
+          setSaving(false);
+          return;
+        }
+      }
+      toast.success(t('tasks.toastSaved'));
       fetchTasks(false);
       setIsModalOpen(false);
     } catch (err) {
       toast.error(err.response?.data?.message || t('tasks.toastLoadError'));
+    } finally {
+      setSaving(false);
     }
+  };
+
+  const addLink = () => {
+    if (!linkPick.type || !linkPick.id) return;
+    if (formData.links.some(l => l.type === linkPick.type && String(l.id) === String(linkPick.id))) return;
+    setFormData({ ...formData, links: [...formData.links, { type: linkPick.type, id: String(linkPick.id) }] });
+    setLinkPick({ type: linkPick.type, id: '' });
+  };
+  const removeLink = (i) => setFormData({ ...formData, links: formData.links.filter((_, x) => x !== i) });
+  const onPickFiles = (e) => {
+    const files = Array.from(e.target.files || []);
+    const ok = []; 
+    files.forEach(f => { if (f.size > 5 * 1024 * 1024) toast.error(`${f.name}: > 5MB`); else ok.push(f); });
+    setPendingFiles(prev => [...prev, ...ok].slice(0, 20));
+    e.target.value = '';
+  };
+  const removeExistingFile = async (id) => {
+    if (!window.confirm(t('tasks.confirmDelete'))) return;
+    try { await api.delete(`/files/${id}`); setExistingFiles(prev => prev.filter(f => f.id !== id)); }
+    catch (err) { toast.error(err.response?.data?.message || t('tasks.toastLoadError')); }
   };
 
   const handleDelete = async (id) => {
@@ -420,12 +469,12 @@ const Tasks = () => {
                   <tr key={task.id} style={{ borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa' }}>
                     <td style={{ padding: '14px 16px' }}>
                       <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '14px', marginBottom: '2px' }}>{task.title}</div>
-                      {task.parent_type && task.parent_id && (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#eff6ff', color: '#2563eb', padding: '1px 7px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, marginBottom: '4px' }}>
-                          {task.parent_type === 'unit' ? <Building size={10} color="#2563eb"/> : <Briefcase size={10} color="#2563eb"/>}
-                          <span>{parentLabel || task.parent_type}</span>
+                      {(task.links || []).map(l => (
+                        <div key={`${l.type}-${l.id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#eff6ff', color: '#2563eb', padding: '1px 7px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, marginBottom: '4px', marginInlineEnd: '4px' }}>
+                          {l.type === 'unit' ? <Building size={10} color="#2563eb"/> : <Briefcase size={10} color="#2563eb"/>}
+                          <span>{getParentLabel(l.type, l.id)}</span>
                         </div>
-                      )}
+                      ))}
                       {task.description && <div style={{ fontSize: '12px', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px' }}>{task.description}</div>}
                     </td>
                     <td style={{ padding: '14px 16px' }}>
@@ -470,7 +519,7 @@ const Tasks = () => {
         footer={
           <>
             <button onClick={() => setIsModalOpen(false)} style={{ padding: '10px 20px', borderRadius: '10px', border: '1px solid #e2e8f0', background: 'white', color: '#64748b', fontWeight: 700, cursor: 'pointer' }}>{t('common.cancel')}</button>
-            <button onClick={handleSubmit} style={{ padding: '10px 24px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white', fontWeight: 700, cursor: 'pointer' }}>{editingTask ? t('tasks.modalEdit') : t('tasks.btnCreate')}</button>
+            <button onClick={handleSubmit} disabled={saving} style={{ opacity: saving ? 0.6 : 1, padding: '10px 24px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white', fontWeight: 700, cursor: 'pointer' }}>{editingTask ? t('tasks.modalEdit') : t('tasks.btnCreate')}</button>
           </>
         }
       >
@@ -496,40 +545,61 @@ const Tasks = () => {
             <label>{t('tasks.lblDueDate')}</label>
             <input type="date" value={formData.due_date} onChange={e => setFormData({...formData, due_date: e.target.value})}/>
           </div>
-          <div className="task-form-group">
+          <div className="task-form-group" style={{ gridColumn: 'span 2' }}>
             <label>{t('tasks.lblParentType', 'Link To (Optional)')}</label>
-            <select 
-              value={formData.parent_type || ''} 
-              onChange={e => setFormData({ ...formData, parent_type: e.target.value, parent_id: '' })}
-            >
-              <option value="">{t('tasks.noLink', '-- General / No Link --')}</option>
-              <option value="customer">{t('tasks.linkCustomer', 'Customer')}</option>
-              <option value="deal">{t('tasks.linkDeal', 'Deal')}</option>
-              <option value="unit">{t('tasks.linkUnit', 'Property Unit')}</option>
-            </select>
-          </div>
-          <div className="task-form-group">
-            <label>{t('tasks.lblParentRecord', 'Linked Record')}</label>
-            <select 
-              value={formData.parent_id || ''} 
-              disabled={!formData.parent_type}
-              onChange={e => setFormData({ ...formData, parent_id: e.target.value })}
-            >
-              <option value="">{t('tasks.optSelectRecord', '-- Select Linked Record --')}</option>
-              {formData.parent_type === 'customer' && (customers || []).map(c => (
-                <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ''}</option>
-              ))}
-              {formData.parent_type === 'deal' && (deals || []).map(d => (
-                <option key={d.id} value={d.id}>{d.title} ({d.pipeline_stage})</option>
-              ))}
-              {formData.parent_type === 'unit' && (units || []).map(u => (
-                <option key={u.id} value={u.id}>{u.project_name || 'Individual'} - Unit {u.unit_number} ({u.status})</option>
-              ))}
-            </select>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <select style={{ flex: '1 1 140px' }} value={linkPick.type} onChange={e => setLinkPick({ type: e.target.value, id: '' })}>
+                <option value="">{t('tasks.noLink', '-- General / No Link --')}</option>
+                <option value="customer">{t('tasks.linkCustomer', 'Customer')}</option>
+                <option value="deal">{t('tasks.linkDeal', 'Deal')}</option>
+                <option value="unit">{t('tasks.linkUnit', 'Property Unit')}</option>
+              </select>
+              <select style={{ flex: '2 1 220px' }} value={linkPick.id} disabled={!linkPick.type} onChange={e => setLinkPick({ ...linkPick, id: e.target.value })}>
+                <option value="">{t('tasks.optSelectRecord', '-- Select Linked Record --')}</option>
+                {linkPick.type === 'customer' && (customers || []).map(c => (<option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ''}</option>))}
+                {linkPick.type === 'deal' && (deals || []).map(d => (<option key={d.id} value={d.id}>{d.title} ({d.pipeline_stage})</option>))}
+                {linkPick.type === 'unit' && (units || []).map(u => (<option key={u.id} value={u.id}>{u.project_name || 'Individual'} - Unit {u.unit_number} ({u.status})</option>))}
+              </select>
+              <button type="button" onClick={addLink} disabled={!linkPick.id} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: linkPick.id ? '#2563eb' : '#cbd5e1', color: 'white', fontWeight: 700, cursor: linkPick.id ? 'pointer' : 'default' }}>
+                <Plus size={14} style={{ verticalAlign: 'middle' }}/> {isRTL ? 'إضافة' : 'Add'}
+              </button>
+            </div>
+            {formData.links.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+                {formData.links.map((l, i) => (
+                  <span key={`${l.type}-${l.id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#eff6ff', color: '#2563eb', padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>
+                    {l.type === 'unit' ? <Building size={12}/> : <Briefcase size={12}/>}
+                    {getParentLabel(l.type, l.id)}
+                    <button type="button" onClick={() => removeLink(i)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#2563eb', padding: 0, display: 'flex' }}><X size={12}/></button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <div className="task-form-group" style={{ gridColumn: 'span 2' }}>
             <label>{t('tasks.lblDescription')}</label>
             <textarea rows="3" placeholder={t('tasks.placeholderDescription')} value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} style={{ resize: 'vertical' }}></textarea>
+          </div>
+          <div className="task-form-group" style={{ gridColumn: 'span 2' }}>
+            <label><Paperclip size={13} style={{ verticalAlign: 'middle' }}/> {isRTL ? 'المرفقات (صور / إكسيل / PDF / Word - حتى 5MB للملف)' : 'Attachments (images / Excel / PDF / Word, up to 5MB each)'}</label>
+            <input type="file" multiple accept="image/*,.xlsx,.xls,.csv,.pdf,.doc,.docx" onChange={onPickFiles}/>
+            {(existingFiles.length > 0 || pendingFiles.length > 0) && (
+              <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {existingFiles.map(f => (
+                  <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px 10px', fontSize: '13px' }}>
+                    {String(f.mime_type || '').startsWith('image/') ? <img src={f.file_path} alt="" style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 4 }}/> : <FileText size={16}/>}
+                    <a href={f.file_path} download={f.original_name} target="_blank" rel="noreferrer" style={{ flex: 1, color: '#2563eb', fontWeight: 600, wordBreak: 'break-all' }}>{f.original_name || f.filename}</a>
+                    <button type="button" onClick={() => removeExistingFile(f.id)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626' }}><Trash2 size={14}/></button>
+                  </div>
+                ))}
+                {pendingFiles.map((f, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '6px 10px', fontSize: '13px' }}>
+                    <FileText size={16}/><span style={{ flex: 1, wordBreak: 'break-all' }}>{f.name}</span>
+                    <button type="button" onClick={() => setPendingFiles(prev => prev.filter((_, x) => x !== i))} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626' }}><X size={14}/></button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         {editingTask && (
