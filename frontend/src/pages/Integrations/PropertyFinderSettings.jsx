@@ -9,6 +9,42 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
+// Blocking progress overlay shown while properties / leads are being imported.
+const PfImportOverlay = ({ run, elapsed }) => {
+  if (!run) return null;
+  return (
+    <div
+      role="alertdialog"
+      aria-busy="true"
+      aria-live="polite"
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        background: 'rgba(15, 23, 42, 0.45)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+      }}
+    >
+      <div style={{
+        background: 'white', borderRadius: '16px', padding: '28px 26px', width: '100%', maxWidth: '460px',
+        boxShadow: '0 24px 60px rgba(15, 23, 42, 0.32)', textAlign: 'center'
+      }}>
+        <style>{'@keyframes pfSpin{to{transform:rotate(360deg)}}'}</style>
+        <div
+          aria-hidden="true"
+          style={{
+            width: '46px', height: '46px', margin: '0 auto 16px', borderRadius: '50%',
+            border: '4px solid #dbeafe', borderTopColor: '#2563eb', animation: 'pfSpin 0.9s linear infinite'
+          }}
+        />
+        <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>{run.title}</h3>
+        <p style={{ margin: '0 0 12px', fontSize: '13px', lineHeight: 1.7, color: '#334155' }}>{run.stage}</p>
+        <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
+          {elapsed} ثانية / sec · لا تقفل الصفحة قبل ما يخلص / Keep this page open until it finishes
+        </p>
+      </div>
+    </div>
+  );
+};
+
 const PropertyFinderSettings = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -69,6 +105,20 @@ const PropertyFinderSettings = () => {
   // Logs state
   const [logs, setLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+
+  // Import/run progress (blocking overlay) + last run result summary
+  const [pfRun, setPfRun] = useState(null);
+  const [pfElapsed, setPfElapsed] = useState(0);
+  const [pfResult, setPfResult] = useState(null);
+
+  useEffect(() => {
+    if (!pfRun) { setPfElapsed(0); return undefined; }
+    setPfElapsed(0);
+    const timer = setInterval(() => {
+      setPfElapsed(Math.max(0, Math.round((Date.now() - pfRun.startedAt) / 1000)));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pfRun]);
 
   // Inbound Webhook URL
   const webhookUrl = `${window.location.origin}/api/propertyfinder/webhook?tenant_id=${user?.tenant_id || ''}`;
@@ -167,40 +217,97 @@ const PropertyFinderSettings = () => {
 
   const handleImportListings = async () => {
     if(!window.confirm('سيتم استيراد الإعلانات المنشورة وغير المنشورة دون الأرشيف، مع الحفاظ على حالة النشر، وحفظ نسخ خاصة من صور حسابكم داخل قاعدة البيانات: حتى 20 صورة للوحدة، 5 MiB للصورة، بدون حد المساحة المؤقت للمؤسسة. قد تزيد تكلفة التخزين والنسخ الاحتياطي. الصور غير متاحة في رابط العميل. هل تؤكد امتلاك حق نسخ الصور وتوافق على الحفظ بهذه الحدود؟\nImport published and non-published listings, excluding archives, preserving publication state. Store private photo copies in the existing database: 20 photos/unit, 5 MiB/photo, No temporary tenant storage quota. Storage/backup costs may increase. Photos stay out of the customer link. Confirm copy rights and storage?'))return;
+    const importContext={...photoContext.current};
+    const sameImportContext=()=>{const c=photoContext.current;return c.token===importContext.token&&c.tenant===importContext.tenant&&c.branch===importContext.branch&&localStorage.getItem('token')===importContext.token&&localStorage.getItem('branch_id')===importContext.branch};
+    const startedAt = Date.now();
+    setImporting(true);
+    setPfResult(null);
+    setPfRun({
+      title: 'استيراد العقارات / Importing properties',
+      stage: 'جاري قراءة الإعلانات من Property Finder وإنشاء/تحديث الوحدات... / Reading listings from Property Finder and creating/updating units...',
+      startedAt
+    });
     try {
-      setImporting(true);
-      const importContext={...photoContext.current};
-      const sameImportContext=()=>{const c=photoContext.current;return c.token===importContext.token&&c.tenant===importContext.tenant&&c.branch===importContext.branch&&localStorage.getItem('token')===importContext.token&&localStorage.getItem('branch_id')===importContext.branch};
       const res = await api.post('/propertyfinder/sync/import',{copyPhotos:true},{assertRequestContext:sameImportContext});
       if(!sameImportContext())throw Error('Import context changed.');
       sessionStorage.removeItem('pf-photo-cursor:'+importContext.tenant);
       const stats = res.data?.data || {};
+      const photos=stats.photos||[];
+      const saved=photos.reduce((n,p)=>n+(p.saved||0),0),issues=photos.reduce((n,p)=>n+(p.pending||0)+(p.errors?.length||0),0);
+      setPfResult({
+        ok: true,
+        title: 'العقارات / Properties',
+        lines: [
+          `العقارات: ${stats.created || 0} جديد، ${stats.linkedExisting || 0} مربوط بوحدة موجودة، ${stats.updated || 0} محدّث. / Properties: ${stats.created || 0} created, ${stats.linkedExisting || 0} linked, ${stats.updated || 0} updated.`,
+          `الصور: ${saved} محفوظة، ${issues} معلقة أو فاشلة. / Photos: ${saved} saved, ${issues} pending or failed.`,
+          `المدة: ${Math.round((Date.now() - startedAt) / 1000)} ثانية / Duration: ${Math.round((Date.now() - startedAt) / 1000)}s`
+        ]
+      });
       toast.success(
         `Import finished: ${stats.created || 0} created, ${stats.linkedExisting || 0} linked, ${stats.updated || 0} updated.`
       );
-      const photos=stats.photos||[];
-      const saved=photos.reduce((n,p)=>n+(p.saved||0),0),issues=photos.reduce((n,p)=>n+(p.pending||0)+(p.errors?.length||0),0);
       if(issues)toast.error(`Photos: ${saved} saved, ${issues} pending/failed. Open integration logs for details.`);
       else toast.success(`Photos: ${saved} saved locally. Existing copies retained.`);
       fetchSettings();
     } catch (err) {
+      setPfResult({ ok: false, title: 'العقارات / Properties', lines: [err.response?.data?.message || err.message || 'Import failed.'] });
       toast.error(err.response?.data?.message || 'Import failed.');
     } finally {
       setImporting(false);
+      setPfRun(null);
     }
   };
 
   const handleSyncLeads = async () => {
+    if (!window.confirm('سيتم أولاً استيراد/تحديث كل العقارات من Property Finder، وبعدها فقط يتم جلب الليدز والديلز وربطها بالعقارات. قد يستغرق ده دقايق حسب عدد الإعلانات. متابعة؟\nAll properties are imported/refreshed first; only then are leads and deals pulled and linked to their properties. This can take a few minutes on large accounts. Continue?')) return;
+    const startedAt = Date.now();
+    let step = 1;
+    setSyncingLeads(true);
+    setPfResult(null);
+    setPfRun({
+      title: 'مزامنة الليدز والديلز / Syncing leads & deals',
+      stage: '1/2 · جاري التأكد من وجود كل العقارات... / Step 1/2 · Making sure every property exists...',
+      startedAt
+    });
     try {
-      setSyncingLeads(true);
-      const res = await api.post('/propertyfinder/sync/leads');
+      // Step 1: properties first. Without this a lead's listing cannot resolve to a unit
+      // and its deal opens with no property attached.
+      const importRes = await api.post('/propertyfinder/sync/import', { copyPhotos: false });
+      const listingStats = importRes.data?.data || {};
+      step = 2;
+      setPfRun(r => (r ? {
+        ...r,
+        stage: '2/2 · جاري استيراد الليدز والديلز وربطها بالعقارات... / Step 2/2 · Importing leads & deals and linking them to properties...'
+      } : r));
+      const res = await api.post('/propertyfinder/sync/leads', { ensureListings: false });
       const s = res.data?.data || {};
-      toast.success(`Lead sync: ${s.created || 0} new, ${s.duplicates || 0} already imported, ${(s.errors || []).length} errors.`);
+      const errors = (s.errors || []).length;
+      const lines = [
+        `العقارات أولاً: ${listingStats.created || 0} جديد، ${listingStats.linkedExisting || 0} مربوط، ${listingStats.updated || 0} محدّث. / Properties first: ${listingStats.created || 0} created, ${listingStats.linkedExisting || 0} linked, ${listingStats.updated || 0} updated.`,
+        `الليدز: ${s.created || 0} جديد، ${s.dealsCreated || 0} ديل جديد، ${s.duplicates || 0} مكرر، ${errors} خطأ. / Leads: ${s.created || 0} new, ${s.dealsCreated || 0} new deals, ${s.duplicates || 0} already imported, ${errors} errors.`
+      ];
+      if (s.unlinkedLeads) lines.push(`⚠ ${s.unlinkedLeads} ليد من غير عقار مربوط (إعلان مش موجود أو بدون ريفرنس). / ${s.unlinkedLeads} leads without a linked property (listing missing or without a reference).`);
+      if (errors) lines.push('افتح تبويب الـ Logs لتفاصيل الأخطاء. / Open the Logs tab for error details.');
+      lines.push(`المدة: ${Math.round((Date.now() - startedAt) / 1000)} ثانية / Duration: ${Math.round((Date.now() - startedAt) / 1000)}s`);
+      setPfResult({ ok: !errors && !s.unlinkedLeads, title: 'الليدز والديلز / Leads & deals', lines });
+      toast.success(`Lead sync: ${s.created || 0} new, ${s.dealsCreated || 0} deals, ${s.duplicates || 0} already imported.`);
       fetchSettings();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Lead sync failed.');
+      const message = err.response?.data?.message || err.message || 'Sync failed.';
+      setPfResult({
+        ok: false,
+        title: 'الليدز والديلز / Leads & deals',
+        lines: [
+          step === 1
+            ? `لم يتم جلب الليدز: استيراد العقارات لم يكتمل. / Leads were NOT imported: the property import did not complete.`
+            : `العقارات اتأكدت، لكن جلب الليدز فشل. / Properties were ensured, but the lead sync failed.`,
+          message
+        ]
+      });
+      toast.error(message);
     } finally {
       setSyncingLeads(false);
+      setPfRun(null);
     }
   };
 
@@ -227,6 +334,7 @@ const PropertyFinderSettings = () => {
 
   return (
     <div className="property-finder-page" style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
+      <PfImportOverlay run={pfRun} elapsed={pfElapsed} />
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
@@ -526,13 +634,13 @@ const PropertyFinderSettings = () => {
                 <button
                   type="button"
                   onClick={handleImportListings}
-                  disabled={importing || !settings.is_enabled || !settings.is_connected}
+                  disabled={importing || syncingLeads || !settings.is_enabled || !settings.is_connected}
                   title={!settings.is_enabled ? 'Enable integration and save settings first' : (!settings.is_connected ? 'Verify connection first' : 'Import Listings from PF')}
                   style={{
                     padding: '10px 18px', borderRadius: '8px', border: 'none',
                     background: (!settings.is_enabled || !settings.is_connected) ? '#94a3b8' : '#059669',
                     color: 'white', fontWeight: 600, fontSize: '13px',
-                    cursor: (!settings.is_enabled || !settings.is_connected || importing) ? 'not-allowed' : 'pointer',
+                    cursor: (!settings.is_enabled || !settings.is_connected || importing || syncingLeads) ? 'not-allowed' : 'pointer',
                     display: 'flex', alignItems: 'center', gap: '6px',
                     opacity: (!settings.is_enabled || !settings.is_connected) ? 0.7 : 1
                   }}
@@ -543,13 +651,13 @@ const PropertyFinderSettings = () => {
                 <button
                   type="button"
                   onClick={handleSyncLeads}
-                  disabled={syncingLeads || !settings.is_enabled || !settings.is_connected}
-                  title={!settings.is_enabled ? 'Enable integration and save settings first' : (!settings.is_connected ? 'Verify connection first' : 'Sync Leads from PF')}
+                  disabled={importing || syncingLeads || !settings.is_enabled || !settings.is_connected}
+                  title={!settings.is_enabled ? 'Enable integration and save settings first' : (!settings.is_connected ? 'Verify connection first' : 'Sync Leads from PF (imports all properties first)')}
                   style={{
                     padding: '10px 18px', borderRadius: '8px', border: 'none',
                     background: (!settings.is_enabled || !settings.is_connected) ? '#94a3b8' : '#0284c7',
                     color: 'white', fontWeight: 600, fontSize: '13px',
-                    cursor: (!settings.is_enabled || !settings.is_connected || syncingLeads) ? 'not-allowed' : 'pointer',
+                    cursor: (!settings.is_enabled || !settings.is_connected || importing || syncingLeads) ? 'not-allowed' : 'pointer',
                     display: 'flex', alignItems: 'center', gap: '6px',
                     opacity: (!settings.is_enabled || !settings.is_connected) ? 0.7 : 1
                   }}
@@ -557,6 +665,37 @@ const PropertyFinderSettings = () => {
                   <DownloadCloud size={16} /> {syncingLeads ? 'Syncing Leads...' : 'Sync Leads from PF'}
                 </button>
               </div>
+
+              <p style={{ fontSize: 12, color: '#475569', margin: '10px 0 0' }}>
+                مزامنة الليدز بتبدأ باستيراد/تحديث كل العقارات الأول، وبعدها تجيب الليدز والديلز وتربطهم بالعقارات. / Lead sync imports or refreshes every property first, then pulls leads and deals and links them to their units.
+              </p>
+
+              {pfResult && (
+                <div
+                  role="status"
+                  style={{
+                    marginTop: '14px', padding: '12px 14px', borderRadius: '10px',
+                    background: pfResult.ok ? '#ecfdf5' : '#fef2f2',
+                    border: `1px solid ${pfResult.ok ? '#a7f3d0' : '#fecaca'}`
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: '13px', color: pfResult.ok ? '#065f46' : '#991b1b' }}>
+                      {pfResult.ok ? '✓ ' : '✕ '}{pfResult.title}
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={() => setPfResult(null)}
+                      style={{ border: 'none', background: 'transparent', color: '#475569', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      إخفاء / Hide
+                    </button>
+                  </div>
+                  <ul style={{ margin: '8px 0 0', paddingInlineStart: '18px', fontSize: '12.5px', color: '#334155', lineHeight: 1.8 }}>
+                    {pfResult.lines.filter(Boolean).map((line, idx) => <li key={idx}>{line}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
 

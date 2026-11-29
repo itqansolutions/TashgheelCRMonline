@@ -1517,7 +1517,59 @@ async function ingestLead(tenantId, rawLead) {
  * Incremental: persistent watermark (property_finder_settings.last_lead_sync_at) minus an overlap window;
  * duplicates are neutralised by external-lead-id idempotency in ingestLead.
  */
-async function pullLeads(tenantId, { fullBackfill = false } = {}) {
+/**
+ * Make sure every Property Finder listing exists locally before leads/deals are ingested.
+ * Runs the idempotent listing import first (no photo copying), so each incoming lead's
+ * listing resolves to an internal unit and its deal is created with that unit linked.
+ * Never throws: a listing-side failure is returned so the caller can surface it.
+ */
+async function ensureListingsImported(tenantId, { reason = 'lead_sync' } = {}) {
+  const startedAt = Date.now();
+  try {
+    const stats = await importListings(tenantId, { copyPhotos: false });
+    const summary = {
+      ok: true,
+      reason,
+      created: stats.created || 0,
+      linkedExisting: stats.linkedExisting || 0,
+      updated: stats.updated || 0,
+      ambiguous: stats.ambiguous || 0,
+      pages: stats.pages || 0,
+      errors: (stats.errors || []).length,
+      backfilledLeads: stats.backfilledLeads || 0,
+      durationMs: Date.now() - startedAt
+    };
+    await logIntegrationEvent(
+      tenantId,
+      'pre_lead_listing_ensure',
+      `Listings ensured before lead sync (${reason}): ${summary.created} created, ${summary.linkedExisting} linked, ${summary.updated} refreshed.`,
+      summary,
+      summary.errors ? 'warn' : 'info'
+    );
+    return summary;
+  } catch (err) {
+    const summary = {
+      ok: false,
+      reason,
+      created: 0,
+      linkedExisting: 0,
+      updated: 0,
+      errors: 1,
+      error: err.message,
+      durationMs: Date.now() - startedAt
+    };
+    await logIntegrationEvent(
+      tenantId,
+      'pre_lead_listing_ensure_failed',
+      `Listing import before lead sync failed: ${err.message}`,
+      { reason, error: err.message, status: err.status },
+      'error'
+    ).catch(() => {});
+    return summary;
+  }
+}
+
+async function pullLeads(tenantId, { fullBackfill = false, ensureListings = true } = {}) {
   const { client, settings } = await getClientForTenant(tenantId);
   if (!settings.is_enabled) throw new Error('Property Finder integration is currently disabled for this tenant.');
   if (settings.lead_sync_enabled === false) throw new Error('Lead sync is disabled for this tenant.');
@@ -1529,11 +1581,19 @@ async function pullLeads(tenantId, { fullBackfill = false } = {}) {
     ? new Date(watermark.getTime() - LEAD_OVERLAP_MS).toISOString()
     : new Date(0).toISOString();
 
-  const stats = { fetched: 0, created: 0, duplicates: 0, skipped: 0, errors: [], pages: 0 };
+  const stats = { fetched: 0, created: 0, duplicates: 0, skipped: 0, dealsCreated: 0, unlinkedLeads: 0, errors: [], pages: 0, listingsSync: null };
   let page = 1;
   let allPagesRead = true;
 
   try {
+    // Properties first: a lead whose listing is not imported yet cannot be linked to a unit,
+    // and its deal would open without a property. Import listings (idempotent, no photos) before pulling.
+    if (ensureListings !== false) {
+      stats.listingsSync = await ensureListingsImported(tenantId, {
+        reason: fullBackfill ? 'lead_backfill' : 'lead_sync'
+      });
+    }
+
     while (true) {
       if (page > MAX_LEAD_PAGES) { allPagesRead = false; break; }
       const response = await client.getLeads({ page, perPage: 50, createdAtFrom });
@@ -1544,7 +1604,11 @@ async function pullLeads(tenantId, { fullBackfill = false } = {}) {
       for (const lead of leads) {
         try {
           const r = await ingestLead(tenantId, lead);
-          if (r.status === 'created') stats.created++;
+          if (r.status === 'created') {
+            stats.created++;
+            if (r.dealId) stats.dealsCreated++;
+            if (!r.unitId && r.leadType !== 'seller') stats.unlinkedLeads++;
+          }
           else if (r.status === 'duplicate') stats.duplicates++;
           else stats.skipped++;
         } catch (e) {
@@ -1571,8 +1635,8 @@ async function pullLeads(tenantId, { fullBackfill = false } = {}) {
     }
 
     await logIntegrationEvent(tenantId, 'pull_leads',
-      `Lead poll: ${stats.fetched} fetched, ${stats.created} created, ${stats.duplicates} duplicates, ${stats.errors.length} errors.`,
-      { ...stats, errors: stats.errors.slice(0, 10) }, stats.errors.length ? 'warn' : 'info');
+      `Lead poll: ${stats.fetched} fetched, ${stats.created} created (${stats.dealsCreated} deals), ${stats.duplicates} duplicates, ${stats.errors.length} errors. Listings ensured first: ${stats.listingsSync ? (stats.listingsSync.ok ? `${stats.listingsSync.created} created, ${stats.listingsSync.updated} refreshed` : `FAILED (${stats.listingsSync.error})`) : 'skipped'}.`,
+      { ...stats, errors: stats.errors.slice(0, 10) }, (stats.errors.length || (stats.listingsSync && !stats.listingsSync.ok)) ? 'warn' : 'info');
 
     return stats;
   } catch (err) {
@@ -1658,6 +1722,7 @@ async function processWebhookEvent(tenantId, providerEventId, eventType, payload
 module.exports = {
   getClientForTenant,
   importListings,
+  ensureListingsImported,
   backfillUnlinkedLeadsForListing,
   publishUnit,
   unpublishUnit,

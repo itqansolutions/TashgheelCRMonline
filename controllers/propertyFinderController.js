@@ -373,10 +373,20 @@ exports.triggerLeadSync = async (req, res) => {
   }
 
   try {
-    const stats = await propertyFinderSyncService.pullLeads(tenantId, { fullBackfill: Boolean(req.body?.fullBackfill) });
+    const ensureListings = req.body?.ensureListings !== false;
+    const stats = await propertyFinderSyncService.pullLeads(tenantId, {
+      fullBackfill: Boolean(req.body?.fullBackfill),
+      ensureListings
+    });
+    const ls = stats.listingsSync;
+    const propertiesLine = ls
+      ? (ls.ok
+        ? ` Properties checked first: ${ls.created} created, ${ls.linkedExisting} linked, ${ls.updated} refreshed.`
+        : ` Properties could not be refreshed (${ls.error}); new leads may be unlinked until the next successful property import.`)
+      : '';
     res.json({
       status: 'success',
-      message: `Lead sync completed: ${stats.created} new, ${stats.duplicates} already imported, ${stats.errors.length} errors.`,
+      message: `Lead sync completed: ${stats.created} new (${stats.dealsCreated || 0} deals), ${stats.duplicates} already imported, ${stats.errors.length} errors.${propertiesLine}`,
       data: stats
     });
   } catch (err) {
