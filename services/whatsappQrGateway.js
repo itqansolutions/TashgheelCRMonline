@@ -396,6 +396,8 @@ async function connect(accountId, options = {}) {
           ? lastDisconnect.error.output.statusCode
           : null;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
+        const reason = lastDisconnect && lastDisconnect.error ? String(lastDisconnect.error.message || lastDisconnect.error) : 'Connection closed';
+        console.warn(`[WhatsAppQR] account ${id} connection closed (statusCode ${statusCode == null ? 'unknown' : statusCode}): ${reason}`);
         session.qr = null;
         if (loggedOut) {
           session.status = STATUS.LOGGED_OUT;
@@ -405,13 +407,18 @@ async function connect(accountId, options = {}) {
           await db.query("UPDATE whatsapp_accounts SET qr_status = $2, updated_at = NOW() WHERE id = $1", [id, STATUS.LOGGED_OUT]);
           SESSIONS.delete(id);
         } else {
+          // Drop the dead socket before scheduling the reconnect. If it stays on
+          // the session, connect()'s existing-session guard returns it as-is and
+          // the retry is a no-op, leaving the number on "Reconnecting" forever.
+          try { if (session.sock) session.sock.end(undefined); } catch (_) { /* ignore */ }
+          session.sock = null;
           session.status = STATUS.RECONNECTING;
           session.retry = Math.min((session.retry || 0) + 1, 6);
           const delay = Math.min(5000 * session.retry, 60000);
           await setSession(id, {
             status: STATUS.RECONNECTING,
             qr_data: null,
-            last_error: lastDisconnect && lastDisconnect.error ? String(lastDisconnect.error.message || lastDisconnect.error) : 'Connection closed'
+            last_error: reason
           });
           scheduleReconnect(delay);
         }
