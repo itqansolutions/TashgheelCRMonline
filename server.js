@@ -133,6 +133,11 @@ app.post('/api/propertyfinder/webhook/:tenantId', propertyFinderController.handl
 // Public Real Estate Unit Gallery (Publicly accessible for client photo showcase, no auth required)
 const reUnitsController = require('./controllers/reUnitsController');
 app.get('/api/public/units/:id/gallery', reUnitsController.getPublicUnitGallery);
+app.get('/api/public/units/:id/photos/:photoId', reUnitsController.getPublicUnitPhoto);
+
+// Public Unit Gallery pages with unit-specific Open Graph tags (WhatsApp/Facebook link previews).
+// Serves the same SPA, but with og:image/og:title/og:description for the unit so shared links render photos.
+app.get(['/public/units/:unitId/gallery', '/gallery/unit/:unitId'], reUnitsController.renderPublicUnitGalleryPage);
 
 // Protected SaaS subscription endpoint
 app.get('/api/me/subscription', authMiddleware, subscriptionGuard, plansController.getMySubscription);

@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const fs = require('fs');
+const path = require('path');
 const { countUnitLinks } = require('../services/reDeletionGuard');
 const { logDelete } = require('../services/loggerService');
 const accessScopeService = require('../services/accessScopeService');
@@ -1271,6 +1273,153 @@ exports.getPublicUnitGallery = async (req, res) => {
         console.error('[Public Gallery Error]:', err.message);
         return res.status(500).json({ status: 'error', message: 'Internal server error fetching gallery' });
     }
+};
+
+// @desc    Stream a single public unit photo (PUBLIC - No Auth) so link previews (WhatsApp/Facebook)
+//          and the public gallery page can load a real image URL instead of base64 data.
+// @route   GET /api/public/units/:id/photos/:photoId
+// @access  Public
+exports.getPublicUnitPhoto = async (req, res) => {
+    const { id, photoId } = req.params;
+    if (!isUuid(id) || !isUuid(photoId)) {
+        return res.status(400).json({ status: 'error', message: 'Invalid ID' });
+    }
+    try {
+        const photoRes = await db.query(`
+            SELECT a.mime_type, a.file_data, a.file_path, a.filename
+            FROM attachments a
+            JOIN re_units ru ON ru.id::text = a.linked_id AND ru.tenant_id::text = a.tenant_id::text
+            WHERE a.id = $1::uuid AND a.linked_id = $2::text
+              AND (a.linked_type = 'unit' OR a.linked_type = 're_unit')
+            LIMIT 1
+        `, [photoId, id]);
+        if (photoRes.rows.length === 0) {
+            return res.status(404).json({ status: 'error', message: 'Photo not found' });
+        }
+        const att = photoRes.rows[0];
+        const mime = (att.mime_type && att.mime_type.toLowerCase().startsWith('image/')) ? att.mime_type : 'image/jpeg';
+        res.setHeader('Content-Type', mime);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        if (att.file_data) {
+            const buf = Buffer.from(att.file_data, 'base64');
+            res.setHeader('Content-Length', buf.length);
+            return res.send(buf);
+        }
+        if (att.file_path && /^https?:\/\//i.test(att.file_path)) {
+            return res.redirect(att.file_path);
+        }
+        if (att.file_path) {
+            let rawPath = String(att.file_path).replace(/^[/\\]+/, '');
+            while (/^uploads[/\\]+/i.test(rawPath)) rawPath = rawPath.replace(/^uploads[/\\]+/i, '');
+            const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+            const candidate = path.resolve(uploadsRoot, rawPath);
+            if (candidate.startsWith(uploadsRoot + path.sep) && fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
+                return res.sendFile(candidate);
+            }
+        }
+        return res.status(404).json({ status: 'error', message: 'Photo not found' });
+    } catch (err) {
+        console.error('[Public Unit Photo Error]:', err.message);
+        return res.status(500).json({ status: 'error', message: 'Internal server error fetching photo' });
+    }
+};
+
+const escapeHtmlAttr = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// @desc    Serve the SPA for the public unit gallery with unit-specific Open Graph tags injected,
+//          so WhatsApp/Facebook link previews show the unit photo, price and area.
+//          Falls back to the plain index.html on any error.
+// @route   GET /public/units/:unitId/gallery  and  /gallery/unit/:unitId
+// @access  Public
+exports.renderPublicUnitGalleryPage = async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    const indexFile = path.join(__dirname, '..', 'frontend', 'dist', 'index.html');
+    let html;
+    try {
+        html = await fs.promises.readFile(indexFile, 'utf8');
+    } catch (readErr) {
+        console.error('[Gallery SEO] index.html read failed:', readErr.message);
+        return res.status(500).send('Failed to load page');
+    }
+    try {
+        const { unitId } = req.params;
+        if (unitId && isUuid(unitId)) {
+            const unitRes = await db.query(`
+                SELECT ru.name, ru.unit_number, ru.type, ru.area_sqm, ru.price, ru.rooms,
+                       COALESCE(proj.name, ru.project_name) AS project_name,
+                       t.name AS company_name
+                FROM re_units ru
+                LEFT JOIN re_projects proj ON ru.project_id::text = proj.id::text AND proj.tenant_id::text = ru.tenant_id::text
+                LEFT JOIN tenants t ON ru.tenant_id::text = t.id::text
+                WHERE ru.id = $1::uuid
+                LIMIT 1
+            `, [unitId]);
+            if (unitRes.rows.length > 0) {
+                const unit = unitRes.rows[0];
+                const photoRes = await db.query(`
+                    SELECT id FROM attachments
+                    WHERE (linked_type = 'unit' OR linked_type = 're_unit')
+                      AND linked_id = $1::text
+                      AND (mime_type ILIKE 'image/%'
+                           OR COALESCE(file_path, '') ~* '\\.(jpe?g|png|webp)$'
+                           OR COALESCE(filename, '') ~* '\\.(jpe?g|png|webp)$')
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                `, [unitId]);
+                let baseUrl = process.env.APP_URL || process.env.FRONTEND_URL || '';
+                if (!baseUrl) {
+                    const host = req.get('host');
+                    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+                    baseUrl = `${proto}://${host}`;
+                }
+                baseUrl = baseUrl.replace(/\/+$/, '');
+                const pageUrl = `${baseUrl}${req.path}`;
+                const title = [unit.name || unit.unit_number || 'وحدة عقارية', unit.project_name].filter(Boolean).join(' - ');
+                const descParts = [];
+                if (unit.area_sqm) descParts.push(`المساحة: ${unit.area_sqm} م²`);
+                if (unit.rooms) descParts.push(`الغرف: ${unit.rooms}`);
+                if (unit.price && Number(unit.price) > 0) descParts.push(`السعر: ${Number(unit.price).toLocaleString('en-US')} ج.م`);
+                if (unit.company_name) descParts.push(unit.company_name);
+                const description = descParts.join(' | ') || 'شاهد صور وتفاصيل الوحدة';
+                const hasPhoto = photoRes.rows.length > 0;
+                const imageUrl = hasPhoto
+                    ? `${baseUrl}/api/public/units/${unitId}/photos/${photoRes.rows[0].id}`
+                    : `${baseUrl}/favicon.png`;
+                const replaceMeta = (pattern, tag) => {
+                    if (pattern.test(html)) {
+                        html = html.replace(pattern, tag);
+                    } else {
+                        html = html.replace(/<head>/, `<head>\n    ${tag}`);
+                    }
+                };
+                html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtmlAttr(title)}</title>`);
+                replaceMeta(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${escapeHtmlAttr(pageUrl)}" />`);
+                replaceMeta(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${escapeHtmlAttr(title)}" />`);
+                replaceMeta(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`);
+                replaceMeta(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />`);
+                replaceMeta(/<meta property="og:image:secure_url"[^>]*>/, `<meta property="og:image:secure_url" content="${escapeHtmlAttr(imageUrl)}" />`);
+                replaceMeta(/<meta property="og:image:alt"[^>]*>/, `<meta property="og:image:alt" content="${escapeHtmlAttr(title)}" />`);
+                replaceMeta(/<meta name="twitter:card"[^>]*>/, `<meta name="twitter:card" content="${hasPhoto ? 'summary_large_image' : 'summary'}" />`);
+                replaceMeta(/<meta name="twitter:title"[^>]*>/, `<meta name="twitter:title" content="${escapeHtmlAttr(title)}" />`);
+                replaceMeta(/<meta name="twitter:description"[^>]*>/, `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`);
+                replaceMeta(/<meta name="twitter:image"[^>]*>/, `<meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />`);
+                if (hasPhoto) {
+                    // The static 512x512 PNG hints do not describe a real unit photo; drop them.
+                    html = html
+                        .replace(/<meta property="og:image:type"[^>]*>\s*/, '')
+                        .replace(/<meta property="og:image:width"[^>]*>\s*/, '')
+                        .replace(/<meta property="og:image:height"[^>]*>\s*/, '');
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('[Gallery SEO] meta injection failed:', err.message);
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
 };
 
 // @desc    Dispatch Public Unit Gallery Link to customer via Meta WhatsApp Business API
