@@ -1513,11 +1513,6 @@ async function ingestLead(tenantId, rawLead) {
 }
 
 /**
- * Polling sync via GET /leads. Complements webhooks (project leads / missed deliveries).
- * Incremental: persistent watermark (property_finder_settings.last_lead_sync_at) minus an overlap window;
- * duplicates are neutralised by external-lead-id idempotency in ingestLead.
- */
-/**
  * Make sure every Property Finder listing exists locally before leads/deals are ingested.
  * Runs the idempotent listing import first (no photo copying), so each incoming lead's
  * listing resolves to an internal unit and its deal is created with that unit linked.
@@ -1569,6 +1564,12 @@ async function ensureListingsImported(tenantId, { reason = 'lead_sync' } = {}) {
   }
 }
 
+/**
+ * Polling sync via GET /leads. Complements webhooks (project leads / missed deliveries).
+ * Incremental: persistent watermark (property_finder_settings.last_lead_sync_at) minus an overlap window;
+ * duplicates are neutralised by external-lead-id idempotency in ingestLead.
+ * Listings are imported first so every new lead and deal lands on its property.
+ */
 async function pullLeads(tenantId, { fullBackfill = false, ensureListings = true } = {}) {
   const { client, settings } = await getClientForTenant(tenantId);
   if (!settings.is_enabled) throw new Error('Property Finder integration is currently disabled for this tenant.');
