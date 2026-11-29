@@ -1281,7 +1281,8 @@ exports.getPublicUnitGallery = async (req, res) => {
 // @access  Public
 exports.getPublicUnitPhoto = async (req, res) => {
     const { id, photoId } = req.params;
-    if (!isUuid(id) || !isUuid(photoId)) {
+    // attachment ids are integers on some databases and UUIDs on others — accept both.
+    if (!isUuid(id) || !/^[0-9a-f-]{1,40}$/i.test(String(photoId || ''))) {
         return res.status(400).json({ status: 'error', message: 'Invalid ID' });
     }
     try {
@@ -1289,10 +1290,10 @@ exports.getPublicUnitPhoto = async (req, res) => {
             SELECT a.mime_type, a.file_data, a.file_path, a.filename
             FROM attachments a
             JOIN re_units ru ON ru.id::text = a.linked_id AND ru.tenant_id::text = a.tenant_id::text
-            WHERE a.id = $1::uuid AND a.linked_id = $2::text
+            WHERE a.id::text = $1 AND a.linked_id = $2::text
               AND (a.linked_type = 'unit' OR a.linked_type = 're_unit')
             LIMIT 1
-        `, [photoId, id]);
+        `, [String(photoId), id]);
         if (photoRes.rows.length === 0) {
             return res.status(404).json({ status: 'error', message: 'Photo not found' });
         }
