@@ -418,6 +418,216 @@ exports.createCustomer = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// Bulk import (Excel template)
+// Ali (2026-11-29): same template-download + upload flow as the units import,
+// for the customers screen. Names that reference existing records (source,
+// classification, area, manager) are matched case/spelling-insensitively.
+// Rows whose phone or email already exists in the tenant (or repeats inside
+// the file) are skipped and reported, so a big list import never creates
+// duplicate customers silently.
+// ---------------------------------------------------------------------------
+
+const BULK_CUSTOMER_MAX_ROWS = 500;
+
+const bulkNormName = (val) => String(val === undefined || val === null ? '' : val)
+  .normalize('NFKC')
+  .replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا')
+  .replace(/ى/g, 'ي')
+  .replace(/ة/g, 'ه')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+
+const BULK_ENTITY_ALIASES = {
+  'customer': 'customer', 'عميل': 'customer', 'مشتري': 'customer',
+  'vendor': 'vendor', 'owner': 'vendor', 'مالك': 'vendor', 'بائع': 'vendor',
+  'broker': 'broker', 'سمسار': 'broker', 'وسيط': 'broker',
+  'partner': 'partner', 'شريك': 'partner'
+};
+
+const BULK_STATUS_ALIASES = {
+  'lead': 'lead', 'محتمل': 'lead',
+  'active': 'active', 'نشط': 'active', 'عميل نشط': 'active',
+  'inactive': 'inactive', 'غير نشط': 'inactive'
+};
+
+// @desc    Bulk create customers from the Excel import template
+// @route   POST /api/customers/bulk-import
+// @access  Private
+exports.bulkImportCustomers = async (req, res) => {
+  const tenant_id = req.user.tenant_id;
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+
+  if (rows.length === 0) {
+    return res.status(400).json({ status: 'error', code: 'NO_ROWS', message: 'No rows to import.' });
+  }
+  if (rows.length > BULK_CUSTOMER_MAX_ROWS) {
+    return res.status(400).json({ status: 'error', code: 'TOO_MANY_ROWS', message: `Too many rows (${rows.length}). Import at most ${BULK_CUSTOMER_MAX_ROWS} customers at a time.` });
+  }
+
+  try {
+    await ensureCustomerColumns();
+    const branch_id = req.branchId || req.user?.branch_id;
+
+    const [srcRes, clsRes, areaRes, userRes, existingRes] = await Promise.all([
+      db.query('SELECT id, name FROM lead_sources WHERE tenant_id::text = $1::text', [String(tenant_id)]),
+      db.query('SELECT id, name FROM customer_classifications WHERE tenant_id::text = $1::text', [String(tenant_id)]),
+      db.query('SELECT id, name FROM customer_areas WHERE tenant_id::text = $1::text', [String(tenant_id)]),
+      db.query('SELECT id, name, email FROM users WHERE tenant_id::text = $1::text', [String(tenant_id)]),
+      db.query("SELECT phone, email FROM customers WHERE tenant_id::text = $1::text AND (phone IS NOT NULL OR email IS NOT NULL)", [String(tenant_id)])
+    ]);
+
+    const srcByName = new Map(srcRes.rows.map(s => [bulkNormName(s.name), s]));
+    const clsByName = new Map(clsRes.rows.map(c => [bulkNormName(c.name), c]));
+    const areaByName = new Map(areaRes.rows.map(a => [bulkNormName(a.name), a]));
+    const userByNameOrEmail = new Map();
+    userRes.rows.forEach(u => {
+      if (u.name) userByNameOrEmail.set(bulkNormName(u.name), u);
+      if (u.email) userByNameOrEmail.set(bulkNormName(u.email), u);
+    });
+    const normPhone = (v) => String(v || '').replace(/[^0-9+]/g, '');
+    const existingPhones = new Set(existingRes.rows.map(r => normPhone(r.phone)).filter(Boolean));
+    const existingEmails = new Set(existingRes.rows.map(r => bulkNormName(r.email)).filter(Boolean));
+    const seenPhones = new Set();
+    const seenEmails = new Set();
+
+    const num = (v) => {
+      if (v === undefined || v === null || String(v).trim() === '') return null;
+      const n = Number(String(v).replace(/[,\s]/g, ''));
+      return Number.isFinite(n) ? n : NaN;
+    };
+
+    const created = [];
+    const errors = [];
+    const skippedDuplicates = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const raw = rows[i] || {};
+      const rowNo = (Number.isInteger(raw.row) && raw.row > 0) ? raw.row : i + 1;
+      const str = (v) => {
+        if (v === undefined || v === null) return '';
+        if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
+        return String(v).trim();
+      };
+      const fail = (message) => { errors.push({ row: rowNo, name: str(raw.name) || null, message }); };
+
+      try {
+        const name = str(raw.name);
+        if (!name) { fail('Customer name is required.'); continue; }
+
+        const email = str(raw.email) || null;
+        if (email && !isValidCustomerEmail(email)) { fail(`Invalid email address "${email}".`); continue; }
+        const phone = str(raw.phone) || null;
+
+        // Duplicate guard: same phone or email already in the CRM, or repeated in the file.
+        const np = normPhone(phone), ne = bulkNormName(email);
+        if (np && (existingPhones.has(np) || seenPhones.has(np))) {
+          skippedDuplicates.push({ row: rowNo, name, reason: 'phone' }); continue;
+        }
+        if (ne && (existingEmails.has(ne) || seenEmails.has(ne))) {
+          skippedDuplicates.push({ row: rowNo, name, reason: 'email' }); continue;
+        }
+
+        let entity_type = 'customer';
+        const entityName = str(raw.entity_type);
+        if (entityName) {
+          entity_type = BULK_ENTITY_ALIASES[bulkNormName(entityName)] || null;
+          if (!entity_type) { fail(`Unknown entity type "${entityName}". Use: customer, vendor, broker, partner.`); continue; }
+        }
+
+        let status = 'lead';
+        const statusName = str(raw.status);
+        if (statusName) {
+          status = BULK_STATUS_ALIASES[bulkNormName(statusName)] || null;
+          if (!status) { fail(`Unknown status "${statusName}". Use: lead, active, inactive.`); continue; }
+        }
+
+        let source_id = null;
+        const sourceName = str(raw.source);
+        if (sourceName) {
+          const src = srcByName.get(bulkNormName(sourceName));
+          if (!src) { fail(`Lead source "${sourceName}" was not found (add it from settings first).`); continue; }
+          source_id = src.id;
+        }
+
+        let classification_id = null;
+        const classificationName = str(raw.classification);
+        if (classificationName) {
+          const cls = clsByName.get(bulkNormName(classificationName));
+          if (!cls) { fail(`Classification "${classificationName}" was not found (add it from the customers screen first).`); continue; }
+          classification_id = cls.id;
+        }
+
+        let area_id = null;
+        const areaName = str(raw.area);
+        if (areaName) {
+          const ar = areaByName.get(bulkNormName(areaName));
+          if (!ar) { fail(`Area "${areaName}" was not found (add it from the customers screen first).`); continue; }
+          area_id = ar.id;
+        }
+
+        let manager_id = null;
+        const managerName = str(raw.manager);
+        if (managerName) {
+          const mgr = userByNameOrEmail.get(bulkNormName(managerName));
+          if (!mgr) { fail(`Manager "${managerName}" was not found (use the name or email of a system user).`); continue; }
+          manager_id = mgr.id;
+        }
+
+        const budgetMin = num(raw.budget_min);
+        const budgetMax = num(raw.budget_max);
+        const areaMin = num(raw.preferred_area_min);
+        const areaMax = num(raw.preferred_area_max);
+        const rooms = num(raw.preferred_rooms);
+        for (const [label, v] of [['budget min', budgetMin], ['budget max', budgetMax], ['preferred area min', areaMin], ['preferred area max', areaMax], ['preferred rooms', rooms]]) {
+          if (Number.isNaN(v)) { fail(`The ${label} value must be a number.`); }
+        }
+        if (errors.length && errors[errors.length - 1].row === rowNo) continue;
+
+        const result = await db.query(
+          `INSERT INTO customers (
+            name, company_name, email, phone, address, source_id, assigned_to, manager_id, status, tenant_id, branch_id,
+            entity_type, budget_min, budget_max, preferred_area_min, preferred_area_max, preferred_location, preferred_rooms,
+            tax_no, reg_no, is_active, is_blacklisted, classification_id, area_id
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) RETURNING id, name`,
+          [
+            name, str(raw.company_name) || null, email, phone, str(raw.address) || null, source_id, req.user.id, manager_id, status, tenant_id, branch_id,
+            entity_type, budgetMin || 0, budgetMax || 0, areaMin || 0, areaMax || 0, str(raw.preferred_location) || null, rooms || 0,
+            str(raw.tax_no) || null, str(raw.reg_no) || null, true, false, classification_id, area_id
+          ]
+        );
+        // No greeting sequence or assignment notification here: bulk import of a
+        // large list must not message customers or spam the team. Assignment
+        // defaults to the importing user, same as the add form's default.
+        if (np) seenPhones.add(np);
+        if (ne) seenEmails.add(ne);
+        created.push({ row: rowNo, id: result.rows[0].id, name: result.rows[0].name });
+      } catch (rowErr) {
+        console.error(`[Bulk Customer Import Row ${rowNo} Error]`, rowErr.message);
+        fail(`Server error while saving: ${rowErr.message}`);
+      }
+    }
+
+    return res.json({
+      status: 'success',
+      data: {
+        total: rows.length,
+        created_count: created.length,
+        error_count: errors.length,
+        duplicate_count: skippedDuplicates.length,
+        created,
+        errors,
+        skipped_duplicates: skippedDuplicates
+      }
+    });
+  } catch (err) {
+    console.error('[Bulk Customer Import Error]', err.message);
+    return res.status(500).json({ status: 'error', message: `Server error: ${err.message}` });
+  }
+};
+
 // @desc    Update customer
 // @route   PUT /api/customers/:id
 // @access  Private

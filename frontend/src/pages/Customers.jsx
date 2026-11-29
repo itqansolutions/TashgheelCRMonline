@@ -4,7 +4,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import api from '../services/api';
 import toast from 'react-hot-toast';
-import { Plus, User, Building, Building2, Mail, Phone, MapPin, Download, Sparkles, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import { Plus, User, Building, Building2, Mail, Phone, MapPin, Download, UploadCloud, FileText, Sparkles, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import DataTable from '../components/Common/DataTable';
 import Modal from '../components/Common/Modal';
 import FileUploader from '../components/Common/FileUploader';
@@ -31,6 +31,14 @@ const Customers = () => {
   const isRealEstate = user?.template_name === 'real_estate';
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+
+  // Bulk Excel import (Ali 2026-11-29): download a template, fill it, upload it.
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importRows, setImportRows] = useState(null);
+  const [importFileName, setImportFileName] = useState('');
+  const [importParseError, setImportParseError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
   const [isViewingDetails, setIsViewingDetails] = useState(false);
   const [relatedUnits, setRelatedUnits] = useState([]);
   const [loadingRel, setLoadingRel] = useState(false);
@@ -193,6 +201,173 @@ const Customers = () => {
       });
     }
     setIsModalOpen(true);
+  };
+
+  // ------------------------------------------------------------------
+  // Bulk Excel import (Ali 2026-11-29)
+  // ------------------------------------------------------------------
+  const IMPORT_MAX_ROWS = 500;
+  const bulkNorm = (v) => String(v === undefined || v === null ? '' : v)
+    .normalize('NFKC')
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  const bulkHeaderKey = (h) => bulkNorm(String(h).replace(/\(.*?\)/g, ' '));
+
+  const IMPORT_COLUMNS = [
+    { key: 'name', ar: 'الاسم', aliases: ['name', 'customer name', 'الاسم', 'اسم العميل'], required: true },
+    { key: 'company_name', ar: 'الشركة / جهة العمل', aliases: ['company', 'company_name', 'الشركه', 'جهه العمل'], required: false },
+    { key: 'phone', ar: 'رقم التليفون', aliases: ['phone', 'mobile', 'التليفون', 'رقم التليفون', 'الموبايل'], required: false },
+    { key: 'email', ar: 'البريد الإلكتروني', aliases: ['email', 'e-mail', 'البريد الالكتروني', 'الايميل'], required: false },
+    { key: 'address', ar: 'العنوان', aliases: ['address', 'العنوان'], required: false },
+    { key: 'entity_type', ar: 'نوع السجل (عميل/مالك/سمسار/شريك)', aliases: ['entity', 'entity_type', 'type', 'نوع السجل'], required: false },
+    { key: 'status', ar: 'الحالة (محتمل/نشط/غير نشط)', aliases: ['status', 'الحاله'], required: false },
+    { key: 'source', ar: 'المصدر', aliases: ['source', 'lead source', 'المصدر'], required: false },
+    { key: 'classification', ar: 'التصنيف', aliases: ['classification', 'التصنيف'], required: false },
+    { key: 'area', ar: 'المنطقة', aliases: ['area', 'المنطقه'], required: false },
+    { key: 'manager', ar: 'المسؤول (مدير)', aliases: ['manager', 'المسؤول', 'المدير'], required: false },
+    { key: 'budget_min', ar: 'أقل ميزانية', aliases: ['budget min', 'budget_min', 'اقل ميزانيه'], required: false },
+    { key: 'budget_max', ar: 'أعلى ميزانية', aliases: ['budget max', 'budget_max', 'اعلي ميزانيه'], required: false },
+    { key: 'preferred_area_min', ar: 'أقل مساحة', aliases: ['area min', 'preferred_area_min', 'اقل مساحه'], required: false },
+    { key: 'preferred_area_max', ar: 'أعلى مساحة', aliases: ['area max', 'preferred_area_max', 'اعلي مساحه'], required: false },
+    { key: 'preferred_location', ar: 'الموقع المفضل', aliases: ['preferred location', 'preferred_location', 'الموقع المفضل'], required: false },
+    { key: 'preferred_rooms', ar: 'عدد الغرف المفضل', aliases: ['rooms', 'preferred_rooms', 'الغرف المفضله', 'عدد الغرف المفضل'], required: false }
+  ];
+
+  const loadXlsx = () => import('xlsx');
+
+  const handleDownloadImportTemplate = async () => {
+    const XLSX = await loadXlsx();
+    const headers = IMPORT_COLUMNS.map(c => c.ar);
+    const example = [
+      'أحمد محمد علي', 'شركة النور', '01001234567', 'ahmed@example.com', 'مدينة نصر، القاهرة',
+      'عميل', 'محتمل', '', '', '', '', 500000, 1500000, 90, 150, 'التجمع الخامس', 3
+    ];
+    const ws = XLSX.utils.aoa_to_sheet([headers, example]);
+    ws['!cols'] = IMPORT_COLUMNS.map(c => ({ wch: Math.max(14, c.ar.length + 4) }));
+    const notes = [
+      [isRTL ? 'تعليمات تعبئة ملف استيراد العملاء' : 'How to fill the customer import file'],
+      [''],
+      [isRTL ? '• العمود المطلوب الوحيد هو الاسم. باقي الأعمدة اختيارية.' : '• The only required column is Name. Everything else is optional.'],
+      [isRTL ? '• رقم التليفون: اكتبه كنص (ابدأ بعلامة \' أو خلي صيغة العمود "نص") حتى لا يختفي الصفر الأول.' : '• Phone: write it as text (start with \' or set the column format to Text) so the leading zero is not lost.'],
+      [isRTL ? '• نوع السجل: عميل، مالك، سمسار، شريك (customer, vendor, broker, partner). الافتراضي: عميل.' : '• Entity type: customer, vendor, broker, partner. Default: customer.'],
+      [isRTL ? '• الحالة: محتمل، نشط، غير نشط (lead, active, inactive). الافتراضي: محتمل.' : '• Status: lead, active, inactive. Default: lead.'],
+      [isRTL ? '• المصدر والتصنيف والمنطقة والمسؤول لازم يكونوا مسجلين في النظام بنفس الاسم.' : '• Source, classification, area and manager must already exist in the system under the same name.'],
+      [isRTL ? '• لو رقم التليفون أو الإيميل موجود قبل كده في النظام (أو متكرر جوه الملف) الصف هيتخطى وهيظهر في النتيجة، حتى لا يتكرر العملاء.' : '• If the phone or email already exists in the CRM (or repeats inside the file) the row is skipped and listed in the result, so customers are never duplicated.'],
+      [isRTL ? '• حد أقصى 500 عميل في المرة الواحدة.' : '• Up to 500 customers per import.'],
+      [isRTL ? '• احذف صف المثال قبل الرفع.' : '• Delete the example row before uploading.']
+    ];
+    const wsNotes = XLSX.utils.aoa_to_sheet(notes);
+    wsNotes['!cols'] = [{ wch: 110 }];
+    const wb = XLSX.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.utils.book_append_sheet(wb, ws, isRTL ? 'العملاء' : 'Customers');
+    XLSX.utils.book_append_sheet(wb, wsNotes, isRTL ? 'تعليمات' : 'Instructions');
+    XLSX.writeFile(wb, 'tashgheel-customers-import-template.xlsx');
+  };
+
+  const handleImportFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportParseError('');
+    setImportResult(null);
+    try {
+      const XLSX = await loadXlsx();
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+      const headerRowIndex = grid.findIndex(r => (r || []).some(c => String(c).trim() !== ''));
+      if (headerRowIndex < 0) { setImportParseError(isRTL ? 'الملف فارغ.' : 'The file is empty.'); setImportRows(null); return; }
+      const headerCells = grid[headerRowIndex].map(bulkHeaderKey);
+      const colIndexByKey = {};
+      IMPORT_COLUMNS.forEach(col => {
+        const normAliases = col.aliases.map(a => bulkNorm(a));
+        const idx = headerCells.findIndex(h => h && normAliases.includes(h));
+        if (idx >= 0) colIndexByKey[col.key] = idx;
+      });
+      const missingRequired = IMPORT_COLUMNS.filter(c => c.required && colIndexByKey[c.key] === undefined);
+      if (missingRequired.length) {
+        setImportParseError(isRTL
+          ? `أعمدة مطلوبة غير موجودة في الملف: ${missingRequired.map(c => c.ar).join('، ')}. حمّل التمبلت الجديد واملاه.`
+          : `Required columns are missing: ${missingRequired.map(c => c.ar).join(', ')}. Download the template and fill it.`);
+        setImportRows(null);
+        return;
+      }
+      const rows = [];
+      for (let r = headerRowIndex + 1; r < grid.length; r++) {
+        const cells = grid[r] || [];
+        if (!cells.some(c => String(c).trim() !== '')) continue;
+        const row = { row: r + 1 };
+        IMPORT_COLUMNS.forEach(col => {
+          const idx = colIndexByKey[col.key];
+          row[col.key] = idx === undefined ? '' : cells[idx];
+        });
+        rows.push(row);
+      }
+      if (!rows.length) { setImportParseError(isRTL ? 'لا توجد صفوف بيانات في الملف.' : 'No data rows found in the file.'); setImportRows(null); return; }
+      if (rows.length > IMPORT_MAX_ROWS) {
+        setImportParseError(isRTL
+          ? `الملف فيه ${rows.length} صف. الحد الأقصى ${IMPORT_MAX_ROWS} عميل في المرة الواحدة، قسّم الملف.`
+          : `The file has ${rows.length} rows. The maximum is ${IMPORT_MAX_ROWS} customers per import; split the file.`);
+        setImportRows(null);
+        return;
+      }
+      setImportRows(rows);
+      setImportFileName(file.name);
+    } catch (err) {
+      console.error('[Customer Import Parse Error]', err);
+      setImportParseError(isRTL ? 'تعذر قراءة الملف. تأكد أنه ملف Excel (.xlsx) سليم.' : 'Could not read the file. Make sure it is a valid Excel (.xlsx) file.');
+      setImportRows(null);
+    }
+  };
+
+  const resetImportState = () => {
+    setImportRows(null);
+    setImportFileName('');
+    setImportParseError('');
+    setImportResult(null);
+    setImporting(false);
+  };
+
+  const handleRunImport = async () => {
+    if (!importRows?.length || importing) return;
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const payloadRows = importRows.map(r => ({
+        row: r.row,
+        name: r.name, company_name: r.company_name, phone: r.phone, email: r.email, address: r.address,
+        entity_type: r.entity_type, status: r.status, source: r.source, classification: r.classification,
+        area: r.area, manager: r.manager, budget_min: r.budget_min, budget_max: r.budget_max,
+        preferred_area_min: r.preferred_area_min, preferred_area_max: r.preferred_area_max,
+        preferred_location: r.preferred_location, preferred_rooms: r.preferred_rooms
+      }));
+      const res = await api.post('/customers/bulk-import', { rows: payloadRows });
+      const data = res.data?.data || {};
+      setImportResult({
+        total: data.total ?? importRows.length,
+        created: data.created || [],
+        errors: data.errors || [],
+        skippedDuplicates: data.skipped_duplicates || []
+      });
+      if ((data.created || []).length > 0) {
+        toast.success(isRTL ? `تم تسجيل ${data.created.length} عميل` : `${data.created.length} customers registered`);
+        fetchCustomers();
+      }
+      if ((data.errors || []).length > 0) {
+        toast.error(isRTL ? `${data.errors.length} صف فشل، راجع التفاصيل بالأسفل` : `${data.errors.length} rows failed, see details below`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل الاستيراد' : 'Import failed'));
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -519,12 +694,126 @@ const Customers = () => {
           >
             <Download size={18} /> {t('customers.exportExcel', 'Export Excel')}
           </button>
+          <button
+            onClick={() => setShowImportModal(true)}
+            style={{
+              background: '#eef2ff', color: '#4f46e5', border: '1.5px solid #c7d2fe',
+              padding: '10px 18px', borderRadius: '8px', display: 'flex', alignItems: 'center',
+              gap: '8px', fontWeight: '700', cursor: 'pointer', fontSize: '13px'
+            }}
+            title={isRTL ? 'استيراد من Excel' : 'Import from Excel'}
+          >
+            <UploadCloud size={18} /> {isRTL ? 'استيراد من Excel' : 'Import from Excel'}
+          </button>
           <button label="add customer control" className="btn-add" onClick={() => handleOpenModal()}>
             <Plus size={20} />
             {isRealEstate ? t('customers.addLeadVendor', 'Add New Lead / Vendor') : t('customers.addCustomer', 'Add Customer')}
           </button>
         </div>
       </div>
+
+      {/* Bulk Import from Excel Modal (Ali 2026-11-29) */}
+      <Modal
+        isOpen={showImportModal}
+        onClose={() => { setShowImportModal(false); resetImportState(); }}
+        title={isRTL ? 'استيراد عملاء من Excel' : 'Import customers from Excel'}
+      >
+        <div>
+          <div style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', border: '1px solid var(--border)', borderRadius: 12 }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>{isRTL ? '1) حمّل التمبلت واملاه' : '1) Download the template and fill it'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{isRTL ? 'فيه كل حقول شاشة إضافة العميل + ورقة تعليمات.' : 'It has every field of the add-customer form plus an instructions sheet.'}</div>
+            </div>
+            <button type="button" onClick={handleDownloadImportTemplate} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: '2px solid var(--border)', background: 'white', color: 'var(--primary)', fontWeight: 800, cursor: 'pointer' }}>
+              <FileText size={17} /> {isRTL ? 'تحميل التمبلت' : 'Download template'}
+            </button>
+          </div>
+
+          <div style={{ padding: 16, marginBottom: 16, border: '1px solid var(--border)', borderRadius: 12 }}>
+            <div style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: 8 }}>{isRTL ? '2) ارفع الملف بعد ما تملاه' : '2) Upload the filled file'}</div>
+            <label style={{ border: '2px dashed #cbd5e1', borderRadius: 12, padding: '18px 14px', textAlign: 'center', background: '#f8fafc', cursor: 'pointer', display: 'block' }}>
+              <UploadCloud size={22} style={{ color: 'var(--primary)', marginBottom: 6 }} />
+              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-main)' }}>
+                {importFileName || (isRTL ? 'اضغط لاختيار ملف Excel (.xlsx)' : 'Click to choose an Excel file (.xlsx)')}
+              </div>
+              <input type="file" accept=".xlsx,.xls" onChange={handleImportFileSelected} style={{ display: 'none' }} />
+            </label>
+            {importParseError && <div role="alert" style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#fef2f2', color: '#991b1b', fontSize: 13, fontWeight: 700 }}>{importParseError}</div>}
+            {importRows && (
+              <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#f0fdf4', color: '#166534', fontSize: 13, fontWeight: 700 }}>
+                {isRTL ? `تم قراءة ${importRows.length} عميل من الملف.` : `Read ${importRows.length} customers from the file.`}
+              </div>
+            )}
+          </div>
+
+          {importRows && !importResult && (
+            <div style={{ padding: 16, marginBottom: 16, border: '1px solid var(--border)', borderRadius: 12 }}>
+              <div style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: 8 }}>{isRTL ? 'معاينة أول الصفوف' : 'Preview of the first rows'}</div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      {[isRTL ? 'صف' : 'Row', isRTL ? 'الاسم' : 'Name', isRTL ? 'التليفون' : 'Phone', isRTL ? 'النوع' : 'Type', isRTL ? 'المصدر' : 'Source'].map(h => (
+                        <th key={h} style={{ textAlign: isRTL ? 'right' : 'left', padding: '6px 8px', borderBottom: '2px solid var(--border)', color: 'var(--text-muted)' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importRows.slice(0, 8).map(r => (
+                      <tr key={r.row}>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{r.row}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.name || '')}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.phone || '')}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.entity_type || '')}</td>
+                        <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.source || '')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {importRows.length > 8 && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>{isRTL ? `…و ${importRows.length - 8} صف إضافي` : `…and ${importRows.length - 8} more rows`}</div>}
+              </div>
+            </div>
+          )}
+
+          {importResult && (
+            <div style={{ padding: 16, border: '1px solid var(--border)', borderRadius: 12 }}>
+              <div style={{ fontWeight: 900, color: 'var(--text-main)', marginBottom: 10, fontSize: 15 }}>{isRTL ? 'نتيجة الاستيراد' : 'Import result'}</div>
+              <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                <div style={{ color: '#166534', fontWeight: 800 }}>✅ {isRTL ? `تم تسجيل ${importResult.created.length} عميل من ${importResult.total}` : `Registered ${importResult.created.length} of ${importResult.total} customers`}</div>
+                {importResult.skippedDuplicates.length > 0 && (
+                  <div style={{ color: '#b45309' }}>
+                    ⚠️ {isRTL ? `صفوف اتخطت لتكرار التليفون أو الإيميل (${importResult.skippedDuplicates.length}): ` : `Rows skipped for duplicate phone/email (${importResult.skippedDuplicates.length}): `}
+                    {importResult.skippedDuplicates.slice(0, 10).map(d => `${d.name || ''} (${isRTL ? 'صف' : 'row'} ${d.row})`).join('، ')}{importResult.skippedDuplicates.length > 10 ? '…' : ''}
+                  </div>
+                )}
+                {importResult.errors.length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ color: '#991b1b', fontWeight: 800, marginBottom: 6 }}>❌ {isRTL ? `صفوف فشلت (${importResult.errors.length}):` : `Failed rows (${importResult.errors.length}):`}</div>
+                    <div style={{ maxHeight: 200, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                      {importResult.errors.map((er, idx) => (
+                        <div key={idx} style={{ padding: '8px 10px', borderRadius: 8, background: '#fef2f2', color: '#991b1b', fontSize: 12 }}>
+                          <strong>{isRTL ? 'صف' : 'Row'} {er.row}{er.name ? ` (${er.name})` : ''}:</strong> {er.message}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 12, marginTop: 18 }}>
+            <button type="button" onClick={handleRunImport} disabled={!importRows?.length || importing} className="btn-primary-premium" style={{ flex: 1, justifyContent: 'center', height: '50px', opacity: (!importRows?.length || importing) ? 0.6 : 1 }}>
+              {importing
+                ? (isRTL ? 'جاري الاستيراد...' : 'Importing...')
+                : (isRTL ? `تسجيل ${importRows?.length || 0} عميل` : `Register ${importRows?.length || 0} customers`)}
+            </button>
+            <button type="button" onClick={() => { setShowImportModal(false); resetImportState(); }} style={{ padding: '0 28px', borderRadius: '12px', border: '2px solid var(--border)', fontWeight: 800, color: 'var(--text-muted)' }}>
+              {isRTL ? 'إغلاق' : 'Close'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Filter Bar */}
       <div className="filter-bar">

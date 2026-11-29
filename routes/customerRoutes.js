@@ -25,6 +25,11 @@ const { authorize } = require('../middleware/roleMiddleware');
 // @access  Private (Admin, Manager, Supervisor)
 router.post('/bulk-assign', authorize(['admin', 'manager', 'supervisor']), customersController.bulkAssignLeads);
 
+// @route   POST api/customers/bulk-import
+// @desc    Bulk import customers from the Excel template
+// @access  Private
+router.post('/bulk-import', customersController.bulkImportCustomers);
+
 // @route   POST api/customers
 // @desc    Create customer
 // @access  Private
