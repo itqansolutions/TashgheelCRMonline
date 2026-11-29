@@ -896,8 +896,8 @@ const UnitsRegistry = () => {
     // Match photo names from the sheet against the picked files: full relative
     // path first, then a path-suffix match, then the bare file name.
     const buildPhotoMatch = (rows, files) => {
-        const byFull = new Map();
-        const byBase = new Map();
+        const byFull = new window.Map();
+        const byBase = new window.Map();
         files.forEach(f => {
             const full = String(f.webkitRelativePath || f.name).replace(/\\/g, '/').toLowerCase();
             if (!byFull.has(full)) byFull.set(full, f);
@@ -915,7 +915,7 @@ const UnitsRegistry = () => {
             }
             return null;
         };
-        const perRow = new Map();
+        const perRow = new window.Map();
         const missing = [];
         (rows || []).forEach(row => {
             const matched = [];
