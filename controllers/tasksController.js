@@ -164,6 +164,15 @@ exports.createTask = async (req, res) => {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+
+    if (assigned_to || director_id) {
+      const ids = [assigned_to, director_id].filter(Boolean).map(String);
+      const own = await client.query('SELECT id FROM users WHERE id::text = ANY($1::text[]) AND tenant_id::text = $2::text', [ids, String(tenant_id)]);
+      if (own.rows.length !== new Set(ids).size) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ status: 'error', message: 'Assignee must be a user in your company' });
+      }
+    }
     
     const result = await client.query(
       'INSERT INTO tasks (title, description, priority, status, status_id, assigned_to, director_id, created_by, parent_type, parent_id, due_date, tenant_id, branch_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *',
@@ -307,6 +316,16 @@ exports.updateTask = async (req, res) => {
 
     // PUT is also used by the status picker with only status_id. Only write
     // supplied fields so partial updates cannot clear task data or followers.
+
+    if ((req.body.assigned_to || req.body.director_id)) {
+      const ids = [req.body.assigned_to, req.body.director_id].filter(Boolean).map(String);
+      const own = await client.query('SELECT id FROM users WHERE id::text = ANY($1::text[]) AND tenant_id::text = $2::text', [ids, String(tenant_id)]);
+      if (own.rows.length !== new Set(ids).size) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ status: 'error', message: 'Assignee must be a user in your company' });
+      }
+    }
+
     const taskFields = ['title', 'description', 'priority', 'status', 'status_id',
       'assigned_to', 'director_id', 'parent_type', 'parent_id', 'due_date'];
     const nullableIds = new Set(['status_id', 'assigned_to', 'director_id', 'due_date']);

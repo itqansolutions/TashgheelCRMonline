@@ -324,6 +324,17 @@ exports.createCustomer = async (req, res) => {
     const cleanManagerId = (manager_id && manager_id !== '') ? manager_id : null;
     const cleanAssignedTo = (assigned_to && assigned_to !== '') ? assigned_to : req.user.id;
 
+    {
+      const refIds = [cleanAssignedTo, cleanManagerId].filter(v => v !== null && v !== undefined && String(v) !== '').map(String);
+      const changed = refIds.filter(v => true);
+      if (changed.length > 0) {
+        const own = await db.query('SELECT id FROM users WHERE id::text = ANY($1::text[]) AND tenant_id::text = $2::text', [changed, String(tenant_id)]);
+        if (own.rows.length !== new Set(changed).size) {
+          return res.status(400).json({ status: 'error', code: 'INVALID_ASSIGNEE', message: 'The assigned user or manager does not belong to this organization.' });
+        }
+      }
+    }
+
     const result = await db.query(
       `INSERT INTO customers (
         name, company_name, email, phone, address, source_id, assigned_to, manager_id, status, tenant_id, branch_id,
@@ -448,6 +459,17 @@ exports.updateCustomer = async (req, res) => {
     const cleanRooms = (preferred_rooms && preferred_rooms !== '') ? parseInt(preferred_rooms) : 0;
     const cleanManagerId = (manager_id && manager_id !== '') ? manager_id : null;
     const cleanAssignedTo = (assigned_to && assigned_to !== '') ? assigned_to : oldData.assigned_to;
+
+    {
+      const refIds = [cleanAssignedTo, cleanManagerId].filter(v => v !== null && v !== undefined && String(v) !== '').map(String);
+      const changed = refIds.filter(v => v !== String(oldData.assigned_to) && v !== String(oldData.manager_id));
+      if (changed.length > 0) {
+        const own = await db.query('SELECT id FROM users WHERE id::text = ANY($1::text[]) AND tenant_id::text = $2::text', [changed, String(tenant_id)]);
+        if (own.rows.length !== new Set(changed).size) {
+          return res.status(400).json({ status: 'error', code: 'INVALID_ASSIGNEE', message: 'The assigned user or manager does not belong to this organization.' });
+        }
+      }
+    }
 
     // 2. Perform update
     const result = await db.query(

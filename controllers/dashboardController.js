@@ -113,7 +113,7 @@ exports.getBranchSummary = async (req, res) => {
         // 3. Deals (Win Rate & Total Pipeline)
         const dealsRes = await db.query(`
             SELECT 
-                COUNT(*) FILTER (WHERE pipeline_stage = 'won') as won_count,
+                COUNT(*) FILTER (WHERE LOWER(TRIM(pipeline_stage)) IN ('won','closed','closed won','closed_won','closed-won','contracted')) as won_count,
                 COUNT(*) as total_count
             FROM deals 
             WHERE tenant_id::text = $1::text ${branchFilter}
@@ -127,7 +127,7 @@ exports.getBranchSummary = async (req, res) => {
         // 4. Tasks (Completion Rate)
         const tasksRes = await db.query(`
             SELECT 
-                COUNT(*) FILTER (WHERE status = 'completed') as completed_count,
+                COUNT(*) FILTER (WHERE status = 'completed' OR status_id IN (SELECT ts.id FROM task_statuses ts WHERE ts.is_final = true AND ts.tenant_id::text = tasks.tenant_id::text)) as completed_count,
                 COUNT(*) as total_count
             FROM tasks
             WHERE tenant_id::text = $1::text ${branchFilter}
@@ -358,7 +358,7 @@ exports.getComparison = async (req, res) => {
                     COALESCE((SELECT COUNT(*) FROM deals d WHERE d.branch_id::text = b.id::text AND d.tenant_id::text = b.tenant_id::text AND d.pipeline_stage = 'won' AND ${timeFilterLogic('d.created_at')}), 0) as won_deals,
                     COALESCE((SELECT COUNT(*) FROM deals d WHERE d.branch_id::text = b.id::text AND d.tenant_id::text = b.tenant_id::text AND ${timeFilterLogic('d.created_at')}), 0) as total_deals,
                     
-                    COALESCE((SELECT COUNT(*) FROM tasks t WHERE t.branch_id::text = b.id::text AND t.tenant_id::text = b.tenant_id::text AND t.status = 'completed' AND ${timeFilterLogic('t.created_at')}), 0) as completed_tasks,
+                    COALESCE((SELECT COUNT(*) FROM tasks t WHERE t.branch_id::text = b.id::text AND t.tenant_id::text = b.tenant_id::text AND (t.status = 'completed' OR t.status_id IN (SELECT ts.id FROM task_statuses ts WHERE ts.is_final = true AND ts.tenant_id::text = t.tenant_id::text)) AND ${timeFilterLogic('t.created_at')}), 0) as completed_tasks,
                     COALESCE((SELECT COUNT(*) FROM tasks t WHERE t.branch_id::text = b.id::text AND t.tenant_id::text = b.tenant_id::text AND ${timeFilterLogic('t.created_at')}), 0) as total_tasks
                 FROM branches b
                 WHERE b.tenant_id::text = $1::text

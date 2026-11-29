@@ -456,6 +456,13 @@ exports.createDeal = async (req, res) => {
 
     // DEFINITIVE SANITIZATION: Prevent 500 Server Error for Empty String / Type mismatches
     const cleanClientId = (client_id && client_id !== '') ? (!isNaN(client_id) ? parseInt(client_id) : client_id) : null;
+
+    if (cleanClientId !== null && cleanClientId !== undefined && true) {
+      const clientCheck = await db.query('SELECT 1 FROM customers WHERE id::text = $1::text AND tenant_id::text = $2::text LIMIT 1', [cleanClientId, String(tenant_id)]);
+      if (clientCheck.rows.length === 0) {
+        return res.status(400).json({ status: 'error', code: 'INVALID_CUSTOMER', message: 'The selected customer does not belong to this organization.' });
+      }
+    }
     const cleanProductId = (product_id && product_id !== '' && !isNaN(product_id)) ? parseInt(product_id) : null;
     const cleanProjectId = (project_id && project_id !== '' && !isNaN(project_id)) ? parseInt(project_id) : null;
     const cleanUnitId = (unit_id && unit_id !== '') ? String(unit_id) : null;
@@ -796,6 +803,13 @@ exports.updateDeal = async (req, res) => {
 
     // DEFINITIVE SANITIZATION
     const cleanClientId = (client_id !== undefined && client_id !== null && client_id !== '') ? (!isNaN(client_id) ? parseInt(client_id) : client_id) : oldData.client_id;
+
+    if (cleanClientId !== null && cleanClientId !== undefined && String(cleanClientId) !== String(oldData.client_id)) {
+      const clientCheck = await db.query('SELECT 1 FROM customers WHERE id::text = $1::text AND tenant_id::text = $2::text LIMIT 1', [cleanClientId, String(tenant_id)]);
+      if (clientCheck.rows.length === 0) {
+        return res.status(400).json({ status: 'error', code: 'INVALID_CUSTOMER', message: 'The selected customer does not belong to this organization.' });
+      }
+    }
     const cleanProductId = (product_id !== undefined && product_id !== null && product_id !== '' && !isNaN(product_id)) ? parseInt(product_id) : (product_id === '' || product_id === null ? null : oldData.product_id);
     const cleanProjectId = (project_id !== undefined && project_id !== null && project_id !== '' && !isNaN(project_id)) ? parseInt(project_id) : (project_id === '' || project_id === null ? null : oldData.project_id);
     const hasTeamField = req.body.assigned_team_id !== undefined;

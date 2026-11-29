@@ -315,6 +315,7 @@ async function getUserPendingActions(tenantId, userId, role) {
             WHERE tenant_id::text = $1::text
             AND assigned_to::text = $2::text
             AND status != 'completed'
+            AND (status_id IS NULL OR status_id NOT IN (SELECT ts.id FROM task_statuses ts WHERE ts.is_final = true AND ts.tenant_id::text = tasks.tenant_id::text))
             ORDER BY created_at DESC
             LIMIT 5
         `, [tenantId, String(userId)]);
