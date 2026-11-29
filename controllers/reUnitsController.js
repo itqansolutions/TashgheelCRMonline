@@ -80,6 +80,7 @@ exports.getUnits = async (req, res) => {
                 phase.name as phase_name,
                 bld.name as building_name,
                 pflm.publication_status as pf_publication_status,
+                pflm.external_status as pf_external_status,
                 pflm.external_listing_id as pf_external_listing_id,
                 pflm.portal_url as pf_portal_url,
                 pflm.rejection_reason as pf_rejection_reason,

@@ -778,6 +778,39 @@ async function publishUnit(tenantId, unitId) {
 }
 
 /**
+ * Change only the status (live/unpublished) of an already-linked PF listing.
+ * Does not touch listing content.
+ */
+async function setListingStatus(tenantId, unitId, status) {
+  if (!['published', 'unpublished'].includes(status)) {
+    throw new Error('Unsupported status. Use published or unpublished.');
+  }
+  const { client } = await getClientForTenant(tenantId);
+  const mappingRes = await db.query(
+    `SELECT * FROM property_finder_listing_mappings WHERE unit_id::text = $1::text AND tenant_id::text = $2::text`,
+    [unitId, tenantId]
+  );
+  if (mappingRes.rows.length === 0 || !mappingRes.rows[0].external_listing_id) {
+    throw new Error('This unit is not linked to any external Property Finder listing.');
+  }
+  const mapping = mappingRes.rows[0];
+  await client.setListingStatus(mapping.external_listing_id, status);
+  await db.query(
+    `UPDATE property_finder_listing_mappings
+     SET publication_status = $1, external_status = $1, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2`,
+    [status, mapping.id]
+  );
+  await logIntegrationEvent(
+    tenantId,
+    'set_listing_status',
+    `Unit ${unitId} PF listing ${mapping.external_listing_id} status set to ${status} from CRM.`,
+    { unitId, externalId: mapping.external_listing_id, status }
+  );
+  return { success: true, unitId, publicationStatus: status };
+}
+
+/**
  * Unpublish listing on Property Finder without deleting internal Tashgheel unit.
  */
 async function unpublishUnit(tenantId, unitId) {
@@ -1628,6 +1661,7 @@ module.exports = {
   backfillUnlinkedLeadsForListing,
   publishUnit,
   unpublishUnit,
+  setListingStatus,
   ingestLead,
   resolveSmartLeadAssignment,
   pullLeads,

@@ -80,6 +80,13 @@ router.post(
   propertyFinderController.unpublishUnit
 );
 
+router.post(
+  '/units/:unitId/status',
+  authMiddleware,
+  roleGuard(['admin', 'manager']),
+  propertyFinderController.setUnitListingStatus
+);
+
 // Audit & Activity Logs
 router.get(
   '/logs',

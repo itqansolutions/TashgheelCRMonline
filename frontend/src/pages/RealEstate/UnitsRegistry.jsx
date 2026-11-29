@@ -40,6 +40,8 @@ const UnitsRegistry = () => {
     const [units, setUnits] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('All');
+    const [pfFilter, setPfFilter] = useState('all');
+    const [pfBusy, setPfBusy] = useState(false);
     const [assignedFilter, setAssignedFilter] = useState('all');
     const [budgetMin, setBudgetMin] = useState('');
     const [budgetMax, setBudgetMax] = useState('');
@@ -804,7 +806,35 @@ const UnitsRegistry = () => {
         ? (hierarchyTree.projects?.find(p => String(p.id) === String(selectedProjectFilter))?.buildings || [])
         : [];
 
+    const pfBadge = (u) => {
+        const st = u.pf_publication_status;
+        if (!st) return null;
+        const map = {
+            published: { l: text('لايف', 'Live'), bg: '#dcfce7', c: '#15803d' },
+            draft: { l: text('مسودة', 'Draft'), bg: '#fef3c7', c: '#b45309' },
+            pending_publication: { l: text('قيد النشر', 'Pending'), bg: '#e0f2fe', c: '#0369a1' },
+            unpublished: { l: text('غير منشور', 'Unpublished'), bg: '#f1f5f9', c: '#64748b' },
+            rejected: { l: text('مرفوض', 'Rejected'), bg: '#fee2e2', c: '#b91c1c' },
+            sync_error: { l: text('خطأ مزامنة', 'Sync error'), bg: '#fee2e2', c: '#b91c1c' }
+        };
+        return map[st] || { l: st, bg: '#f1f5f9', c: '#64748b' };
+    };
+    const renderPfBadge = (u) => {
+        const b = pfBadge(u);
+        if (!b) return null;
+        return <span style={{ marginInlineStart: '6px', background: b.bg, color: b.c, padding: '3px 8px', borderRadius: '20px', fontSize: '10px', fontWeight: 900, whiteSpace: 'nowrap' }}>PF: {b.l}</span>;
+    };
+
     const filteredUnits = safeArray(units).filter(u => {
+        const pfs = u.pf_publication_status || '';
+        const matchesPf = pfFilter === 'all'
+            || (pfFilter === 'on_pf' && !!pfs)
+            || (pfFilter === 'not_on_pf' && !pfs)
+            || (pfFilter === 'live' && pfs === 'published')
+            || (pfFilter === 'draft' && pfs === 'draft')
+            || (pfFilter === 'unpublished' && pfs === 'unpublished')
+            || (pfFilter === 'rejected' && pfs === 'rejected');
+        if (!matchesPf) return false;
         const matchesFilter = filter === 'All' || u.status?.toLowerCase() === filter.toLowerCase();
         const matchesSearch = (u.project_name?.toLowerCase() || '').includes(searchTerm.toLowerCase()) || 
                              (u.unit_number?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
@@ -883,6 +913,22 @@ const UnitsRegistry = () => {
                     />
                 </div>
                 <div style={{ height: '32px', width: '1px', background: 'var(--border)' }}></div>
+
+                <select
+                    className="ap-input"
+                    style={{ width: '160px', height: '40px' }}
+                    value={pfFilter}
+                    onChange={e => setPfFilter(e.target.value)}
+                    title="Property Finder"
+                >
+                    <option value="all">{text('Property Finder: الكل', 'Property Finder: All')}</option>
+                    <option value="on_pf">{text('على PF (الكل)', 'On PF (all)')}</option>
+                    <option value="live">{text('على PF - لايف', 'On PF - Live')}</option>
+                    <option value="draft">{text('على PF - مسودة', 'On PF - Draft')}</option>
+                    <option value="unpublished">{text('على PF - غير منشور', 'On PF - Unpublished')}</option>
+                    <option value="rejected">{text('على PF - مرفوض', 'On PF - Rejected')}</option>
+                    <option value="not_on_pf">{text('مش على PF', 'Not on PF')}</option>
+                </select>
 
                 {/* Project Hierarchy Filters */}
                 <select 
@@ -1055,7 +1101,7 @@ const UnitsRegistry = () => {
                                                 {u.name || (String(u.unit_number).length > 15 ? u.unit_number : t('realEstate.unitsRegistry.unitPrefix', { number: u.unit_number }))}
                                             </div>
                                         </div>
-                                        <span style={{ background: config.bg, color: config.color, padding: '4px 10px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{u.status}</span>{u.marketing_active === false && <span style={{ marginInlineStart: '6px', background: '#fee2e2', color: '#991b1b', padding: '4px 8px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{t('unitPricing.inactiveShort', 'Inactive')}</span>}
+                                        <span style={{ background: config.bg, color: config.color, padding: '4px 10px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{u.status}</span>{renderPfBadge(u)}{u.marketing_active === false && <span style={{ marginInlineStart: '6px', background: '#fee2e2', color: '#991b1b', padding: '4px 8px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{t('unitPricing.inactiveShort', 'Inactive')}</span>}
                                     </div>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                                         <div style={{ background: '#f8fafc', borderRadius: '8px', padding: '10px' }}>
@@ -1119,7 +1165,7 @@ const UnitsRegistry = () => {
                                         <td style={{ padding: '14px 16px', fontSize: '13px', fontWeight: 700 }}><span className="num-en">{u.area_sqm}</span> m²</td>
                                         <td style={{ padding: '14px 16px', fontWeight: 800, color: 'var(--primary)' }}><span className="num-en">{Number(u.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></td>
                                         <td style={{ padding: '14px 16px' }}>
-                                            <span style={{ background: config.bg, color: config.color, padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 900 }}>{u.status}</span>{u.marketing_active === false && <span style={{ marginInlineStart: '6px', background: '#fee2e2', color: '#991b1b', padding: '3px 8px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{t('unitPricing.inactiveShort', 'Inactive')}</span>}
+                                            <span style={{ background: config.bg, color: config.color, padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 900 }}>{u.status}</span>{renderPfBadge(u)}{u.marketing_active === false && <span style={{ marginInlineStart: '6px', background: '#fee2e2', color: '#991b1b', padding: '3px 8px', borderRadius: '20px', fontSize: '10px', fontWeight: 900 }}>{t('unitPricing.inactiveShort', 'Inactive')}</span>}
                                         </td>
                                         <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
                                             {u.assigned_to_name || users.find(em => String(em.id) === String(u.assigned_to))?.name || <span style={{ fontStyle: 'italic' }}>{t('realEstate.unitsRegistry.unassigned')}</span>}
@@ -2385,10 +2431,10 @@ const UnitsRegistry = () => {
                                                 </div>
                                                 <span style={{
                                                     fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px',
-                                                    background: selectedUnit.pf_publication_status === 'published' ? '#dcfce7' : selectedUnit.pf_publication_status === 'rejected' ? '#fee2e2' : selectedUnit.pf_publication_status === 'pending_publication' ? '#fef3c7' : '#f1f5f9',
+                                                    background: selectedUnit.pf_publication_status === 'published' ? '#dcfce7' : selectedUnit.pf_publication_status === 'draft' ? '#fef3c7' : selectedUnit.pf_publication_status === 'rejected' ? '#fee2e2' : selectedUnit.pf_publication_status === 'pending_publication' ? '#fef3c7' : '#f1f5f9',
                                                     color: selectedUnit.pf_publication_status === 'published' ? '#15803d' : selectedUnit.pf_publication_status === 'rejected' ? '#b91c1c' : selectedUnit.pf_publication_status === 'pending_publication' ? '#b45309' : '#64748b'
                                                 }}>
-                                                    {selectedUnit.pf_publication_status ? selectedUnit.pf_publication_status.replace(/_/g, ' ').toUpperCase() : t('realEstate.unitsRegistry.pfNotPublished')}
+                                                    {selectedUnit.pf_publication_status ? (pfBadge(selectedUnit)?.l || '').toUpperCase() : t('realEstate.unitsRegistry.pfNotPublished')}
                                                 </span>
                                             </div>
                                             {selectedUnit.pf_rejection_reason && (
@@ -2396,8 +2442,35 @@ const UnitsRegistry = () => {
                                                     {t('realEstate.unitsRegistry.pfRejection', { reason: selectedUnit.pf_rejection_reason })}
                                                 </div>
                                             )}
+                                            {selectedUnit.pf_external_listing_id && (
+                                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                                                    {['published', 'unpublished'].filter(st => st !== selectedUnit.pf_publication_status).map(st => (
+                                                        <button
+                                                            key={st}
+                                                            type="button"
+                                                            disabled={pfBusy}
+                                                            onClick={async () => {
+                                                                const label = st === 'published' ? text('نشر لايف', 'publish live') : text('إيقاف النشر', 'unpublish');
+                                                                if (!window.confirm(text(`تأكيد ${label} على Property Finder؟`, `Confirm ${label} on Property Finder?`))) return;
+                                                                setPfBusy(true);
+                                                                try {
+                                                                    await api.post(`/propertyfinder/units/${selectedUnit.id}/status`, { status: st });
+                                                                    toast.success(text('تم تحديث حالة PF', 'Property Finder status updated'));
+                                                                    fetchUnits();
+                                                                    setSelectedUnit(prev => ({ ...prev, pf_publication_status: st }));
+                                                                } catch (err) {
+                                                                    toast.error(err.response?.data?.message || text('فشل تحديث حالة PF', 'Failed to update PF status'));
+                                                                } finally { setPfBusy(false); }
+                                                            }}
+                                                            style={{ flex: 1, minWidth: '120px', padding: '8px 12px', background: st === 'published' ? '#16a34a' : '#64748b', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}
+                                                        >
+                                                            {st === 'published' ? text('نشر لايف على PF', 'Make Live on PF') : text('إيقاف على PF', 'Unpublish on PF')}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
                                             <div style={{ display: 'flex', gap: '8px' }}>
-                                                <button
+                                                {!selectedUnit.pf_external_listing_id && <button
                                                     type="button"
                                                     onClick={async () => {
                                                         try {
@@ -2412,8 +2485,8 @@ const UnitsRegistry = () => {
                                                     style={{ flex: 1, padding: '8px 12px', background: '#0284c7', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                                                 >
                                                     <UploadCloud size={13}/> {selectedUnit.pf_publication_status === 'published' ? t('realEstate.unitsRegistry.btnUpdatePf') : t('realEstate.unitsRegistry.btnPublishPf')}
-                                                </button>
-                                                {selectedUnit.pf_publication_status === 'published' && (
+                                                </button>}
+                                                {false && selectedUnit.pf_publication_status === 'published' && (
                                                     <button
                                                         type="button"
                                                         onClick={async () => {

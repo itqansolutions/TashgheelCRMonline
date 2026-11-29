@@ -433,6 +433,23 @@ exports.unpublishUnit = async (req, res) => {
   }
 };
 
+// 7b. Change only the PF status (published/unpublished) of a linked listing
+exports.setUnitListingStatus = async (req, res) => {
+  const tenantId = req.user?.tenant_id ? String(req.user.tenant_id) : null;
+  const { unitId } = req.params;
+  const status = String(req.body?.status || '').toLowerCase();
+  if (!tenantId || !unitId) {
+    return res.status(400).json({ status: 'error', message: 'Tenant ID and Unit ID are required.' });
+  }
+  try {
+    const result = await propertyFinderSyncService.setListingStatus(tenantId, unitId, status);
+    res.json({ status: 'success', message: 'Property Finder status updated.', data: result });
+  } catch (err) {
+    console.error('[PF Set Status Error]:', err.message);
+    res.status(400).json({ status: 'error', message: err.message });
+  }
+};
+
 // 8. Get Publication Status for a Unit
 exports.getUnitPublicationStatus = async (req, res) => {
   const tenantId = req.user?.tenant_id ? String(req.user.tenant_id) : null;

@@ -315,6 +315,19 @@ class PropertyFinderClient {
     });
   }
 
+  /**
+   * Change only the publication status of an existing listing (no content overwrite).
+   * status: 'published' | 'unpublished'
+   */
+  async setListingStatus(listingId, status) {
+    if (!listingId) throw new Error('Listing ID is required.');
+    return this.request({
+      method: 'PUT',
+      endpoint: `/listings/${encodeURIComponent(listingId)}/status`,
+      data: { status }
+    });
+  }
+
   // --------------------------------------------------------------------------
   // LEADS API OPERATIONS
   // --------------------------------------------------------------------------
