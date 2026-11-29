@@ -768,6 +768,7 @@ const UnitsRegistry = () => {
         { key: 'phase', ar: 'المرحلة', aliases: ['phase', 'المرحله'], required: false },
         { key: 'building', ar: 'المبنى', aliases: ['building', 'المبني'], required: false },
         { key: 'unit_number', ar: 'رقم الوحدة', aliases: ['unit number', 'unit_number', 'unit no', 'رقم الوحده'], required: true },
+        { key: 'name', ar: 'اسم الوحدة', aliases: ['name', 'unit name', 'اسم الوحدة', 'اسم الوحده'], required: false },
         { key: 'transaction_type', ar: 'نوع العرض (بيع/ايجار)', aliases: ['transaction', 'transaction_type', 'offer type', 'نوع العرض'], required: false },
         { key: 'type', ar: 'نوع العقار', aliases: ['type', 'property type', 'نوع العقار'], required: false },
         { key: 'area_sqm', ar: 'المساحة (م²)', aliases: ['area', 'area_sqm', 'area sqm', 'المساحه'], required: true },
@@ -788,7 +789,7 @@ const UnitsRegistry = () => {
         const XLSX = await loadXlsx();
         const headers = IMPORT_COLUMNS.map(c => c.ar);
         const example = [
-            '', 'مشروع النرجس', '', '', 'A-101', 'بيع', 'Apartment', 120, 3, 5, 1500000,
+            '', 'مشروع النرجس', '', '', 'A-101', 'شقة A-101', 'بيع', 'Apartment', 120, 3, 5, 1500000,
             'التجمع الخامس', '', '', '', 'unit-a101-1.jpg, unit-a101-2.jpg'
         ];
         const ws = XLSX.utils.aoa_to_sheet([headers, example]);
@@ -796,7 +797,7 @@ const UnitsRegistry = () => {
         const notes = [
             [text('تعليمات تعبئة ملف استيراد العقارات', 'How to fill the property import file')],
             [''],
-            [text('• الأعمدة المطلوبة: المشروع، رقم الوحدة، المساحة، عدد الغرف، الدور، السعر. باقي الأعمدة اختيارية.', '• Required columns: Project, Unit number, Area, Rooms, Floor, Price. Everything else is optional.')],
+            [text('• الأعمدة المطلوبة: المشروع، رقم الوحدة، المساحة، عدد الغرف، الدور، السعر. باقي الأعمدة اختيارية. اسم الوحدة اختياري ولو اتساب فاضي هياخد رقم الوحدة.', '• Required columns: Project, Unit number, Area, Rooms, Floor, Price. Everything else is optional. Unit name is optional and defaults to the unit number.')],
             [text('• المشروع: لو الاسم مطابق لمشروع مسجل عندك هيتربط بيه تلقائياً (مع المرحلة والمبنى). لو اسم جديد هيتسجل كنص حر زي "مشروع مخصص" في شاشة الإضافة.', '• Project: a name matching one of your registered projects links the unit to it (with phase/building). A new name is saved as free text, like "custom project" in the add form.')],
             [text('• المطور والمالك والموظفون لازم يكونوا مسجلين في النظام بنفس الاسم.', '• Developer, vendor and employees must already exist in the system under the same name.')],
             [text('• نوع العرض: بيع أو ايجار (sale / rent). نوع العقار: Apartment, Villa, Commercial, Office (شقة، فيلا، تجاري، مكتب).', '• Offer type: sale or rent. Property type: Apartment, Villa, Commercial, Office.')],

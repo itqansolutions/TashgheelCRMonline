@@ -466,7 +466,7 @@ exports.bulkImportUnits = async (req, res) => {
                 RETURNING *
             `;
             const insertParams = [
-                tenant_id, branch_id, str(raw.name) || null, project_name, unit_number, type, floor, area, price,
+                tenant_id, branch_id, str(raw.name) || unit_number, project_name, unit_number, type, floor, area, price,
                 vendor_id, assigned_to, responsible_person_id, transaction_type, rooms, str(raw.location) || null,
                 developer_id, project_id, phase_id, building_id
             ];
