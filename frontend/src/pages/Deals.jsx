@@ -1892,7 +1892,7 @@ const Deals = () => {
                                   onClick={() => setCancelResOpen(true)}
                                   style={{ padding: '6px 14px', background: 'white', color: '#dc2626', border: '1px solid #dc2626', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
                                 >
-                                  إلغاء الحجز
+                                  {isRTL ? 'إلغاء الحجز' : 'Cancel reservation'}
                                 </button>
                               </>
                             )}

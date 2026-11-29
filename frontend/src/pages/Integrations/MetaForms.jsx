@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { useLanguage } from '../../context/LanguageContext';
 import toast from 'react-hot-toast';
 import { 
   Share2, Plus, RefreshCw, Trash2, Edit2, ShieldCheck, Key, Settings, User,
@@ -11,6 +12,7 @@ import IntegrationsSubNav from '../../components/Integrations/IntegrationsSubNav
 import { exportCustomersToExcel } from '../../utils/excelExport';
 
 const MetaForms = () => {
+  const { isRTL } = useLanguage();
   const [forms, setForms] = useState([]);
   const [leadSources, setLeadSources] = useState([]);
   const [users, setUsers] = useState([]);
@@ -621,7 +623,7 @@ const MetaForms = () => {
                     {editingForm ? 'Edit Meta Form Configuration' : 'Add Meta Lead Ads Form ID'}
                   </h3>
                   <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
-                    ربط الإعلان بمنتج محدد وتخصيص متغيرات قالب واتساب تلقائياً
+                    {isRTL ? 'ربط الإعلان بمنتج محدد وتخصيص متغيرات قالب واتساب تلقائياً' : 'Link the ad to a specific product and customize WhatsApp template variables automatically'}
                   </p>
                 </div>
                 <button onClick={() => setShowAddModal(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '18px', color: '#94a3b8' }}>✕</button>
@@ -662,14 +664,14 @@ const MetaForms = () => {
                 {/* 🛍️ Linked Product Section */}
                 <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '12px', border: '1.5px solid #e2e8f0' }}>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#1e293b', marginBottom: '6px' }}>
-                    🛍️ المنتج الترويجي المرتبط بالإعلان (Linked Product / Offer)
+                    {isRTL ? '🛍️ المنتج الترويجي المرتبط بالإعلان (Linked Product / Offer)' : '🛍️ Product / offer promoted in the ad'}
                   </label>
                   <select
                     value={formData.product_id || ''}
                     onChange={(e) => setFormData({ ...formData, product_id: e.target.value })}
                     style={{ ...inputStyle, background: 'white' }}
                   >
-                    <option value="">بدون منتج محدد (عام / Not Product Specific)</option>
+                    <option value="">{isRTL ? 'بدون منتج محدد (عام / Not Product Specific)' : 'No specific product (general)'}</option>
                     {products.map(p => (
                       <option key={p.id} value={p.id}>
                         {p.name} {p.selling_price ? `— (${Number(p.selling_price).toLocaleString()} EGP)` : ''} {p.sku ? `[${p.sku}]` : ''}
@@ -677,7 +679,7 @@ const MetaForms = () => {
                     ))}
                   </select>
                   <span style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'block', lineHeight: 1.4 }}>
-                    💡 عند اختيار منتج، يمكنك استخدام متغيرات اسمه وسعره وكوده ({'{2}'}, {'{3}'}...) في قالب واتساب أدناه ليتم توجيه الإعلان للمنتج مباشرة.
+                    {isRTL ? '💡 عند اختيار منتج، يمكنك استخدام متغيرات اسمه وسعره وكوده (' : '💡 When you choose a product, you can use its name, price and code variables ('}{'{2}'}, {'{3}'}...{isRTL ? ') في قالب واتساب أدناه ليتم توجيه الإعلان للمنتج مباشرة.' : ') in the WhatsApp template below so the ad is directed to the product directly.'}
                   </span>
                 </div>
 
@@ -685,11 +687,11 @@ const MetaForms = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
-                      💬 قالب واتساب المخصص للإعلان
+                      {isRTL ? '💬 قالب واتساب المخصص للإعلان' : '💬 WhatsApp template for this ad'}
                     </label>
                     <input
                       type="text"
-                      placeholder={metaSettings.default_template_name || 'واتساب الافتراضي'}
+                      placeholder={metaSettings.default_template_name || (isRTL ? 'واتساب الافتراضي' : 'Default WhatsApp')}
                       value={formData.template_name || ''}
                       onChange={(e) => setFormData({ ...formData, template_name: e.target.value })}
                       style={inputStyle}
@@ -701,22 +703,22 @@ const MetaForms = () => {
                       ))}
                     </datalist>
                     <span style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'block' }}>
-                      اتركه فارغاً لاستخدام القالب الافتراضي للمؤسسة.
+                      {isRTL ? 'اتركه فارغاً لاستخدام القالب الافتراضي للمؤسسة.' : 'Leave empty to use the company\'s default template.'}
                     </span>
                   </div>
 
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
-                      🌐 لغة القالب (Language)
+                      {isRTL ? '🌐 لغة القالب (Language)' : '🌐 Template language'}
                     </label>
                     <select
                       value={formData.template_language || 'ar'}
                       onChange={(e) => setFormData({ ...formData, template_language: e.target.value })}
                       style={inputStyle}
                     >
-                      <option value="ar">العربية — Arabic (ar)</option>
-                      <option value="ar_SA">العربية (السعودية) — (ar_SA)</option>
-                      <option value="ar_EG">العربية (مصر) — (ar_EG)</option>
+                      <option value="ar">{isRTL ? 'العربية — Arabic (ar)' : 'Arabic (ar)'}</option>
+                      <option value="ar_SA">{isRTL ? 'العربية (السعودية) — (ar_SA)' : 'Arabic (Saudi Arabia) (ar_SA)'}</option>
+                      <option value="ar_EG">{isRTL ? 'العربية (مصر) — (ar_EG)' : 'Arabic (Egypt) (ar_EG)'}</option>
                       <option value="en_US">English (US) — (en_US)</option>
                       <option value="en">English — (en)</option>
                     </select>
@@ -728,10 +730,10 @@ const MetaForms = () => {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                     <div>
                       <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Sparkles size={16} color="#4f46e5" /> ربط متغيرات القالب (Template Variables Mapping)
+                        <Sparkles size={16} color="#4f46e5" /> {isRTL ? 'ربط متغيرات القالب (Template Variables Mapping)' : 'Template Variables Mapping'}
                       </h4>
                       <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>
-                        حدد دلالة كل متغير في نص القالب ({'{1}'}, {'{2}'}, {'{3}'}...) لملئه تلقائياً من السيستم.
+                        {isRTL ? 'حدد دلالة كل متغير في نص القالب (' : 'Choose what each variable in the template text means ('}{'{1}'}, {'{2}'}, {'{3}'}...{isRTL ? ') لملئه تلقائياً من السيستم.' : ') so it is filled in automatically from the system.'}
                       </p>
                     </div>
                     <button
@@ -743,7 +745,7 @@ const MetaForms = () => {
                         fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
                       }}
                     >
-                      <Plus size={13} /> إضافة متغير {'{' + (formData.variable_mapping.length + 1) + '}'}
+                      <Plus size={13} />{isRTL ? ' إضافة متغير ' : 'Add variable '}{'{' + (formData.variable_mapping.length + 1) + '}'}
                     </button>
                   </div>
 
@@ -759,27 +761,27 @@ const MetaForms = () => {
                           onChange={(e) => handleUpdateVariable(idx, 'type', e.target.value)}
                           style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1.2 }}
                         >
-                          <option value="customer_name">👤 اسم العميل (Customer Name)</option>
-                          <option value="product_name">🛍️ اسم المنتج المرتبط (Product Name)</option>
-                          <option value="product_price">💰 سعر المنتج (Product Price)</option>
-                          <option value="product_sku">🏷️ كود المنتج (Product SKU)</option>
-                          <option value="product_description">📝 وصف المنتج (Product Description)</option>
-                          <option value="employee_name">👔 اسم الموظف المسؤول (Assigned Rep)</option>
-                          <option value="employee_phone">📞 هاتف الموظف (Rep Phone)</option>
-                          <option value="employee_email">✉️ بريد الموظف (Rep Email)</option>
-                          <option value="customer_phone">📱 هاتف العميل (Customer Phone)</option>
-                          <option value="customer_company">🏢 شركة العميل (Customer Company)</option>
-                          <option value="customer_city">📍 مدينة / عنوان العميل (Customer City)</option>
-                          <option value="branch_name">🏢 اسم الفرع (Branch Name)</option>
-                          <option value="form_name">📋 اسم النموذج الإعلاني (Form Name)</option>
-                          <option value="campaign_name">📢 اسم الحملة الإعلانية (Campaign Name)</option>
-                          <option value="custom_text">✏️ نص مخصص / كود خصم (Custom Text)</option>
+                          <option value="customer_name">{isRTL ? '👤 اسم العميل (Customer Name)' : '👤 Customer Name'}</option>
+                          <option value="product_name">{isRTL ? '🛍️ اسم المنتج المرتبط (Product Name)' : '🛍️ Linked Product Name'}</option>
+                          <option value="product_price">{isRTL ? '💰 سعر المنتج (Product Price)' : '💰 Product Price'}</option>
+                          <option value="product_sku">{isRTL ? '🏷️ كود المنتج (Product SKU)' : '🏷️ Product SKU'}</option>
+                          <option value="product_description">{isRTL ? '📝 وصف المنتج (Product Description)' : '📝 Product Description'}</option>
+                          <option value="employee_name">{isRTL ? '👔 اسم الموظف المسؤول (Assigned Rep)' : '👔 Assigned Rep'}</option>
+                          <option value="employee_phone">{isRTL ? '📞 هاتف الموظف (Rep Phone)' : '📞 Rep Phone'}</option>
+                          <option value="employee_email">{isRTL ? '✉️ بريد الموظف (Rep Email)' : '✉️ Rep Email'}</option>
+                          <option value="customer_phone">{isRTL ? '📱 هاتف العميل (Customer Phone)' : '📱 Customer Phone'}</option>
+                          <option value="customer_company">{isRTL ? '🏢 شركة العميل (Customer Company)' : '🏢 Customer Company'}</option>
+                          <option value="customer_city">{isRTL ? '📍 مدينة / عنوان العميل (Customer City)' : '📍 Customer City / Address'}</option>
+                          <option value="branch_name">{isRTL ? '🏢 اسم الفرع (Branch Name)' : '🏢 Branch Name'}</option>
+                          <option value="form_name">{isRTL ? '📋 اسم النموذج الإعلاني (Form Name)' : '📋 Form Name'}</option>
+                          <option value="campaign_name">{isRTL ? '📢 اسم الحملة الإعلانية (Campaign Name)' : '📢 Campaign Name'}</option>
+                          <option value="custom_text">{isRTL ? '✏️ نص مخصص / كود خصم (Custom Text)' : '✏️ Custom Text / discount code'}</option>
                         </select>
 
                         {v.type === 'custom_text' ? (
                           <input
                             type="text"
-                            placeholder="أدخل النص المخصص..."
+                            placeholder={isRTL ? "أدخل النص المخصص..." : "Enter custom text..."}
                             value={v.custom_value || ''}
                             onChange={(e) => handleUpdateVariable(idx, 'custom_value', e.target.value)}
                             style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1 }}
@@ -787,11 +789,11 @@ const MetaForms = () => {
                         ) : (
                           <input
                             type="text"
-                            placeholder="قيمة بديلة إذا لم تتوفر..."
+                            placeholder={isRTL ? "قيمة بديلة إذا لم تتوفر..." : "Fallback value if not available..."}
                             value={v.fallback || ''}
                             onChange={(e) => handleUpdateVariable(idx, 'fallback', e.target.value)}
                             style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1 }}
-                            title="تُرسل في حال كانت القيمة الأساسية فارغة"
+                            title={isRTL ? "تُرسل في حال كانت القيمة الأساسية فارغة" : "Sent when the main value is empty"}
                           />
                         )}
 
@@ -800,7 +802,7 @@ const MetaForms = () => {
                             type="button"
                             onClick={() => handleRemoveVariable(idx)}
                             style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '6px', cursor: 'pointer' }}
-                            title="حذف المتغير"
+                            title={isRTL ? "حذف المتغير" : "Delete variable"}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -811,19 +813,19 @@ const MetaForms = () => {
 
                   {/* Live Preview Box */}
                   <div style={{ marginTop: '10px', padding: '10px 12px', background: '#ecfdf5', borderRadius: '8px', border: '1px solid #a7f3d0', fontSize: '11px', color: '#065f46', lineHeight: 1.5 }}>
-                    <strong>معاينة محتوى المتغيرات عند الإرسال:</strong>
+                    <strong>{isRTL ? 'معاينة محتوى المتغيرات عند الإرسال:' : 'Preview of the variable content when sending:'}</strong>
                     <div style={{ marginTop: '4px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {formData.variable_mapping.map((v, i) => {
-                        let sample = 'أحمد محمد';
-                        if (v.type === 'product_name') sample = products.find(p => String(p.id) === String(formData.product_id))?.name || 'اسم المنتج';
+                        let sample = (isRTL ? 'أحمد محمد' : 'Ahmed Mohamed');
+                        if (v.type === 'product_name') sample = products.find(p => String(p.id) === String(formData.product_id))?.name || (isRTL ? 'اسم المنتج' : 'Product name');
                         else if (v.type === 'product_price') sample = `${products.find(p => String(p.id) === String(formData.product_id))?.selling_price || '500'} EGP`;
                         else if (v.type === 'product_sku') sample = products.find(p => String(p.id) === String(formData.product_id))?.sku || 'SKU-001';
-                        else if (v.type === 'employee_name') sample = users.find(u => String(u.id) === String(formData.assigned_to))?.name || 'فريق المبيعات';
+                        else if (v.type === 'employee_name') sample = users.find(u => String(u.id) === String(formData.assigned_to))?.name || (isRTL ? 'فريق المبيعات' : 'Sales team');
                         else if (v.type === 'employee_phone') sample = '01099887766';
-                        else if (v.type === 'branch_name') sample = branches.find(b => String(b.id) === String(formData.branch_id))?.name || 'الفرع الرئيسي';
-                        else if (v.type === 'custom_text') sample = v.custom_value || 'خصم 20%';
+                        else if (v.type === 'branch_name') sample = branches.find(b => String(b.id) === String(formData.branch_id))?.name || (isRTL ? 'الفرع الرئيسي' : 'Main Branch');
+                        else if (v.type === 'custom_text') sample = v.custom_value || (isRTL ? 'خصم 20%' : '20% discount');
                         else if (v.type === 'customer_phone') sample = '01012345678';
-                        else if (v.type === 'form_name') sample = formData.form_name || 'إعلان فيسبوك';
+                        else if (v.type === 'form_name') sample = formData.form_name || (isRTL ? 'إعلان فيسبوك' : 'Facebook ad');
                         return (
                           <span key={i} style={{ background: 'white', padding: '2px 8px', borderRadius: '4px', border: '1px solid #bbf7d0', fontFamily: 'monospace' }}>
                             <strong>{`{${i + 1}}`}</strong>: {sample}
@@ -930,10 +932,10 @@ const MetaForms = () => {
               <div style={{ padding: '18px 24px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#1e293b' }}>
-                    إعدادات Meta وربط المتغيرات الافتراضية
+                    {isRTL ? 'إعدادات Meta وربط المتغيرات الافتراضية' : 'Meta settings and default variable mapping'}
                   </h3>
                   <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
-                    بيانات الربط مع Meta Developers وضبط المتغيرات الافتراضية لقوالب واتساب
+                    {isRTL ? 'بيانات الربط مع Meta Developers وضبط المتغيرات الافتراضية لقوالب واتساب' : 'Meta Developers connection details and default variables for WhatsApp templates'}
                   </p>
                 </div>
                 <button onClick={() => setShowSettingsModal(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '18px', color: '#94a3b8' }}>✕</button>
@@ -946,10 +948,10 @@ const MetaForms = () => {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                     <div>
                       <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Sparkles size={16} color="#4f46e5" /> المتغيرات الافتراضية لقوالب واتساب (Default Variables)
+                        <Sparkles size={16} color="#4f46e5" /> {isRTL ? 'المتغيرات الافتراضية لقوالب واتساب (Default Variables)' : 'Default WhatsApp template variables'}
                       </h4>
                       <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>
-                        تُطبق تلقائياً على أي نموذج أو إعلان لا يحتوي على تخصيص يدوي للمتغيرات.
+                        {isRTL ? 'تُطبق تلقائياً على أي نموذج أو إعلان لا يحتوي على تخصيص يدوي للمتغيرات.' : 'Applied automatically to any form or ad that has no manual variable customization.'}
                       </p>
                     </div>
                     <button
@@ -961,13 +963,13 @@ const MetaForms = () => {
                         fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
                       }}
                     >
-                      <Plus size={13} /> إضافة متغير {'{' + ((metaSettings.default_variable_mapping || []).length + 1) + '}'}
+                      <Plus size={13} />{isRTL ? ' إضافة متغير ' : 'Add variable '}{'{' + ((metaSettings.default_variable_mapping || []).length + 1) + '}'}
                     </button>
                   </div>
 
                   <div style={{ marginBottom: '12px' }}>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                      اسم القالب الافتراضي في واتساب (Default Template Name)
+                      {isRTL ? 'اسم القالب الافتراضي في واتساب (Default Template Name)' : 'Default WhatsApp Template Name'}
                     </label>
                     <input
                       type="text"
@@ -990,23 +992,23 @@ const MetaForms = () => {
                           onChange={(e) => handleUpdateDefaultVariable(idx, 'type', e.target.value)}
                           style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1.2 }}
                         >
-                          <option value="customer_name">👤 اسم العميل (Customer Name)</option>
-                          <option value="product_name">🛍️ اسم المنتج المرتبط (Product Name)</option>
-                          <option value="product_price">💰 سعر المنتج (Product Price)</option>
-                          <option value="product_sku">🏷️ كود المنتج (Product SKU)</option>
-                          <option value="employee_name">👔 اسم الموظف المسؤول (Assigned Rep)</option>
-                          <option value="employee_phone">📞 هاتف الموظف (Rep Phone)</option>
-                          <option value="customer_phone">📱 هاتف العميل (Customer Phone)</option>
-                          <option value="customer_company">🏢 شركة العميل (Customer Company)</option>
-                          <option value="branch_name">🏢 اسم الفرع (Branch Name)</option>
-                          <option value="form_name">📋 اسم النموذج الإعلاني (Form Name)</option>
-                          <option value="custom_text">✏️ نص مخصص (Custom Text)</option>
+                          <option value="customer_name">{isRTL ? '👤 اسم العميل (Customer Name)' : '👤 Customer Name'}</option>
+                          <option value="product_name">{isRTL ? '🛍️ اسم المنتج المرتبط (Product Name)' : '🛍️ Linked Product Name'}</option>
+                          <option value="product_price">{isRTL ? '💰 سعر المنتج (Product Price)' : '💰 Product Price'}</option>
+                          <option value="product_sku">{isRTL ? '🏷️ كود المنتج (Product SKU)' : '🏷️ Product SKU'}</option>
+                          <option value="employee_name">{isRTL ? '👔 اسم الموظف المسؤول (Assigned Rep)' : '👔 Assigned Rep'}</option>
+                          <option value="employee_phone">{isRTL ? '📞 هاتف الموظف (Rep Phone)' : '📞 Rep Phone'}</option>
+                          <option value="customer_phone">{isRTL ? '📱 هاتف العميل (Customer Phone)' : '📱 Customer Phone'}</option>
+                          <option value="customer_company">{isRTL ? '🏢 شركة العميل (Customer Company)' : '🏢 Customer Company'}</option>
+                          <option value="branch_name">{isRTL ? '🏢 اسم الفرع (Branch Name)' : '🏢 Branch Name'}</option>
+                          <option value="form_name">{isRTL ? '📋 اسم النموذج الإعلاني (Form Name)' : '📋 Form Name'}</option>
+                          <option value="custom_text">{isRTL ? '✏️ نص مخصص (Custom Text)' : '✏️ Custom Text'}</option>
                         </select>
 
                         {v.type === 'custom_text' ? (
                           <input
                             type="text"
-                            placeholder="أدخل النص..."
+                            placeholder={isRTL ? "أدخل النص..." : "Enter text..."}
                             value={v.custom_value || ''}
                             onChange={(e) => handleUpdateDefaultVariable(idx, 'custom_value', e.target.value)}
                             style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1 }}
@@ -1014,7 +1016,7 @@ const MetaForms = () => {
                         ) : (
                           <input
                             type="text"
-                            placeholder="قيمة بديلة..."
+                            placeholder={isRTL ? "قيمة بديلة..." : "Fallback value..."}
                             value={v.fallback || ''}
                             onChange={(e) => handleUpdateDefaultVariable(idx, 'fallback', e.target.value)}
                             style={{ ...inputStyle, padding: '7px 10px', fontSize: '12px', flex: 1 }}
@@ -1026,7 +1028,7 @@ const MetaForms = () => {
                             type="button"
                             onClick={() => handleRemoveDefaultVariable(idx)}
                             style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', padding: '6px', cursor: 'pointer' }}
-                            title="حذف المتغير"
+                            title={isRTL ? "حذف المتغير" : "Delete variable"}
                           >
                             <Trash2 size={14} />
                           </button>

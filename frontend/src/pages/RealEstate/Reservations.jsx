@@ -147,7 +147,7 @@ const Reservations = () => {
             <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}><span className="num-en">+48</span>h</span>
           </ActionButton>
           <ActionButton outline color="#dc2626" onClick={() => setCancelTarget(d)}>
-            إلغاء الحجز
+            {isRTL ? 'إلغاء الحجز' : 'Cancel reservation'}
           </ActionButton>
           <ActionButton outline color="#2563eb" onClick={() => navigate('/deals')}>
             {t('realEstate.reservations.btnDeal')}

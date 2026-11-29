@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import IntegrationsSubNav from '../../components/Integrations/IntegrationsSubNav';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 const WhatsAppChat = () => {
+  const { isRTL } = useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -779,7 +781,7 @@ const WhatsAppChat = () => {
 
         {/* Right Pane: Active Chat Conversation */}
         <div className="chat-message-pane" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#efeae2', position: 'relative' }}>
-          {activeConversationId && <button type="button" className="chat-mobile-back" onClick={() => setActiveConversationId(null)}><ArrowLeft size={18} /> Conversations / المحادثات</button>}
+          {activeConversationId && <button type="button" className="chat-mobile-back" onClick={() => setActiveConversationId(null)}><ArrowLeft size={18} /> {isRTL ? 'Conversations / المحادثات' : 'Conversations'}</button>}
           {activeConv ? (
             <>
               {/* Active Chat Header */}
@@ -1216,7 +1218,7 @@ const WhatsAppChat = () => {
               {/* CRM Customer Picker */}
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '6px', color: '#1e293b' }}>
-                  Select from CRM Customers (اختيار عميل مسجل)
+                  {isRTL ? 'Select from CRM Customers (اختيار عميل مسجل)' : 'Select from CRM Customers'}
                 </label>
                 <select
                   value={newChatData.customer_id || ''}

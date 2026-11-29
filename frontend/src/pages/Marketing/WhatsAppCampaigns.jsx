@@ -8,8 +8,10 @@ import {
 } from 'lucide-react';
 import IntegrationsSubNav from '../../components/Integrations/IntegrationsSubNav';
 import { useData } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 const WhatsAppCampaigns = () => {
+  const { isRTL } = useLanguage();
   const { 
     customers, fetchCustomers, 
     customerClassifications, fetchCustomerClassifications,
@@ -351,20 +353,20 @@ const WhatsAppCampaigns = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      اسم بديل (اختياري - في حال لم يكن للعميل اسم)
+                      {isRTL ? 'اسم بديل (اختياري - في حال لم يكن للعميل اسم)' : 'Fallback name (optional, used when the customer has no name)'}
                     </label>
                     <input
                       type="text"
                       value={customParam}
                       onChange={(e) => setCustomParam(e.target.value)}
-                      placeholder="افتراضياً: رقم هاتف العميل"
+                      placeholder={isRTL ? "افتراضياً: رقم هاتف العميل" : "Default: customer's phone number"}
                       style={{
                         width: '100%', padding: '10px 14px', borderRadius: '10px',
                         border: '1px solid #cbd5e1', fontSize: '14px'
                       }}
                     />
                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                      إذا كان للعميل اسم مسجل سيتم استخدامه دائماً، وإلا سيتم استخدام هذا البديل أو رقم هاتفه.
+                      {isRTL ? 'إذا كان للعميل اسم مسجل سيتم استخدامه دائماً، وإلا سيتم استخدام هذا البديل أو رقم هاتفه.' : 'If the customer has a registered name it is always used. Otherwise this fallback or their phone number is used.'}
                     </div>
                   </div>
                 </div>
@@ -407,7 +409,7 @@ const WhatsAppCampaigns = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: '10px', marginBottom: '12px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                      Classification (التصنيف)
+                      {isRTL ? 'Classification (التصنيف)' : 'Classification'}
                     </label>
                     <select
                       value={classificationFilter}
@@ -427,7 +429,7 @@ const WhatsAppCampaigns = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                      Area (المنطقة)
+                      {isRTL ? 'Area (المنطقة)' : 'Area'}
                     </label>
                     <select
                       value={areaFilter}
@@ -437,11 +439,11 @@ const WhatsAppCampaigns = () => {
                         border: '1px solid #cbd5e1', fontSize: '13px', background: 'white'
                       }}
                     >
-                      <option value="all">All Areas / كل المناطق</option>
+                      <option value="all">{isRTL ? 'All Areas / كل المناطق' : 'All Areas'}</option>
                       {(customerAreas || []).map(a => (
                         <option key={a.id} value={a.id}>📍 {a.name}</option>
                       ))}
-                      <option value="no_area">No Area / بدون منطقة</option>
+                      <option value="no_area">{isRTL ? 'No Area / بدون منطقة' : 'No Area'}</option>
                     </select>
                   </div>
 

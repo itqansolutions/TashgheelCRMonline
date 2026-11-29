@@ -115,8 +115,8 @@ const UnitsRegistry = () => {
         if (!shareTargetUnit) return;
         const cleanPhone = shareRecipientPhone.replace(/[^0-9]/g, '');
         const url = `${window.location.origin}/public/units/${shareTargetUnit.id}/gallery`;
-        const unitTitle = shareTargetUnit.name || shareTargetUnit.unit_number || 'الوحدة';
-        const text = `مرحباً بك،\nيسعدنا مشاركة صور وتفاصيل الوحدة: *${unitTitle}*\n\n📸 يمكنك استعراض جميع الصور عالية الدقة عبر الرابط المباشر:\n${url}\n\n${shareCustomMessage ? shareCustomMessage + '\n' : ''}`;
+        const unitTitle = shareTargetUnit.name || shareTargetUnit.unit_number || (isRTL ? 'الوحدة' : 'the unit');
+        const text = isRTL ? `مرحباً بك،\nيسعدنا مشاركة صور وتفاصيل الوحدة: *${unitTitle}*\n\n📸 يمكنك استعراض جميع الصور عالية الدقة عبر الرابط المباشر:\n${url}\n\n${shareCustomMessage ? shareCustomMessage + '\n' : ''}` : `Hello,\nWe are glad to share the photos and details of the unit: *${unitTitle}*\n\n📸 You can browse all the high-resolution photos through the direct link:\n${url}\n\n${shareCustomMessage ? shareCustomMessage + '\n' : ''}`;
         const waUrl = cleanPhone 
             ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
             : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
@@ -142,16 +142,16 @@ const UnitsRegistry = () => {
                 toast.success(res.data?.message || (t('realEstate.unitsRegistry.toastWhatsAppSent') || 'تم إرسال رابط الصور بنجاح!'));
                 setShowWhatsAppShareModal(false);
             } else if (res.data?.status === 'window_expired' || res.data?.status === 'fallback') {
-                toast(res.data?.message || 'نافذة خدمة العملاء مغلقة، تم تجهيز الرابط في واتساب', { icon: '💬', duration: 6000 });
+                toast(res.data?.message || (isRTL ? 'نافذة خدمة العملاء مغلقة، تم تجهيز الرابط في واتساب' : 'The customer service window is closed. The link was prepared in WhatsApp'), { icon: '💬', duration: 6000 });
                 if (res.data?.direct_whatsapp_url) {
                     window.open(res.data.direct_whatsapp_url, '_blank');
                 }
                 setShowWhatsAppShareModal(false);
             } else {
-                toast.error(res.data?.message || 'حدث خطأ أثناء إرسال الواتساب');
+                toast.error(res.data?.message || (isRTL ? 'حدث خطأ أثناء إرسال الواتساب' : 'An error occurred while sending on WhatsApp'));
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || 'فشل إرسال رسالة الواتساب عبر ميتا');
+            toast.error(err.response?.data?.message || (isRTL ? 'فشل إرسال رسالة الواتساب عبر ميتا' : 'Failed to send the WhatsApp message through Meta'));
         } finally {
             setSendingWhatsApp(false);
         }
@@ -3443,7 +3443,7 @@ const UnitsRegistry = () => {
                                 <div style={{ fontSize: '12px', fontWeight: 800, color: '#334155', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <span>{t('realEstate.unitsRegistry.shareGalleryDirectLink') || 'رابط ألبوم الصور المباشر للعميل'}</span>
                                     <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 700, background: '#dcfce7', padding: '2px 8px', borderRadius: '10px' }}>
-                                        خاص بالصور فقط • بدون لوحة تحكم
+                                        {isRTL ? 'خاص بالصور فقط • بدون لوحة تحكم' : 'Photos only • no control panel'}
                                     </span>
                                 </div>
                                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -3520,7 +3520,7 @@ const UnitsRegistry = () => {
                                 <div style={{ position: 'relative' }}>
                                     <input 
                                         type="tel"
-                                        placeholder="مثال: 01001234567 أو +201001234567"
+                                        placeholder={isRTL ? "مثال: 01001234567 أو +201001234567" : "e.g. 01001234567 or +201001234567"}
                                         value={shareRecipientPhone}
                                         onChange={(e) => setShareRecipientPhone(e.target.value)}
                                         style={{
@@ -3559,7 +3559,7 @@ const UnitsRegistry = () => {
                                     >
                                         {connectedMetaAccounts.map(acc => (
                                             <option key={acc.id} value={acc.id}>
-                                                {acc.display_phone_number || acc.phone_number_id} {acc.is_default ? '(الافتراضي)' : ''}
+                                                {acc.display_phone_number || acc.phone_number_id} {acc.is_default ? (isRTL ? '(الافتراضي)' : '(Default)') : ''}
                                             </option>
                                         ))}
                                     </select>
@@ -3569,11 +3569,11 @@ const UnitsRegistry = () => {
                             {/* Message Customization */}
                             <div>
                                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 800, color: '#334155', marginBottom: '6px' }}>
-                                    ملاحظة إضافية للعميل (اختياري)
+                                    {isRTL ? 'ملاحظة إضافية للعميل (اختياري)' : 'Additional note for the customer (optional)'}
                                 </label>
                                 <textarea 
                                     rows={2}
-                                    placeholder="أضف أي رسالة تود كتابتها للعميل مع رابط الصور..."
+                                    placeholder={isRTL ? "أضف أي رسالة تود كتابتها للعميل مع رابط الصور..." : "Add any message you want to send to the customer with the photos link..."}
                                     value={shareCustomMessage}
                                     onChange={(e) => setShareCustomMessage(e.target.value)}
                                     style={{
@@ -3617,7 +3617,7 @@ const UnitsRegistry = () => {
                                     alignItems: 'center',
                                     gap: '6px'
                                 }}
-                                title="فتح محادثة مباشرة في واتساب ويب أو التطبيق"
+                                title={isRTL ? "فتح محادثة مباشرة في واتساب ويب أو التطبيق" : "Open a direct chat in WhatsApp Web or the app"}
                             >
                                 <ExternalLink size={15} />
                                 <span>{t('realEstate.unitsRegistry.btnOpenWhatsAppWeb') || 'فتح في واتساب'}</span>

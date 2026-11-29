@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useBranch } from '../../context/BranchContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import WhatsAppInboundOperations from '../../components/WhatsAppInboundOperations';
 import { createSignupAttempt } from '../../utils/whatsappSignupSession';
@@ -14,6 +15,7 @@ import {
 import IntegrationsSubNav from '../../components/Integrations/IntegrationsSubNav';
 
 const WhatsAppSettings = () => {
+  const { isRTL } = useLanguage();
   const navigate = useNavigate();
   const {currentBranch}=useBranch();
   const {user}=useAuth();
@@ -204,10 +206,10 @@ const WhatsAppSettings = () => {
     setSyncingAccounts(true);
     try {
       const res = await api.post('/whatsapp/accounts/sync');
-      toast.success(res.data?.message || 'تمت مزامنة أرقام واتساب بنجاح من Meta');
+      toast.success(res.data?.message || (isRTL ? 'تمت مزامنة أرقام واتساب بنجاح من Meta' : 'WhatsApp numbers synced from Meta'));
       fetchAccounts();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشلت مزامنة الأرقام من Meta');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشلت مزامنة الأرقام من Meta' : 'Failed to sync numbers from Meta'));
     } finally {
       setSyncingAccounts(false);
     }
@@ -216,20 +218,20 @@ const WhatsAppSettings = () => {
   const handleSetDefaultAccount = async (id) => {
     try {
       await api.post(`/whatsapp/accounts/${id}/default`);
-      toast.success('تم تعيين الرقم الافتراضي بنجاح');
+      toast.success((isRTL ? 'تم تعيين الرقم الافتراضي بنجاح' : 'Default number set'));
       fetchAccounts();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل تغيير الرقم الافتراضي');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل تغيير الرقم الافتراضي' : 'Failed to change the default number'));
     }
   };
 
   const handleToggleAccount = async (id) => {
     try {
       await api.patch(`/whatsapp/accounts/${id}/toggle`);
-      toast.success('تم تحديث حالة تفعيل الرقم');
+      toast.success((isRTL ? 'تم تحديث حالة تفعيل الرقم' : 'Number activation status updated'));
       fetchAccounts();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل تحديث حالة الرقم');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل تحديث حالة الرقم' : 'Failed to update the number status'));
     }
   };
 
@@ -241,7 +243,7 @@ const WhatsAppSettings = () => {
     setSaving(true);
     try {
       const res = await api.post('/whatsapp/settings', settings);
-      toast.success('✅ تم حفظ إعدادات واتساب بنجاح!');
+      toast.success((isRTL ? '✅ تم حفظ إعدادات واتساب بنجاح!' : '✅ WhatsApp settings saved!'));
       const newPreview = res.data?.data?.token_preview || settings.token_preview;
       setSettings(prev => ({
         ...prev,
@@ -262,7 +264,7 @@ const WhatsAppSettings = () => {
   // -------------------------------------------------------------------
   const handleDiscoverNumbers = async () => {
     if (!settings.phone_number_id) {
-      toast.error('أدخل معرّف الحساب في خانة Phone Number ID أولاً للبحث عن الأرقام التابعة له');
+      toast.error((isRTL ? 'أدخل معرّف الحساب في خانة Phone Number ID أولاً للبحث عن الأرقام التابعة له' : 'Enter the account ID in the Phone Number ID field first to look up its numbers'));
       return;
     }
     setDiscovering(true);
@@ -271,12 +273,12 @@ const WhatsAppSettings = () => {
       const numbers = res.data?.data || [];
       setDiscoveredNumbers(numbers);
       if (numbers.length > 0) {
-        toast.success(res.data.message || `تم العثور على ${numbers.length} رقم`);
+        toast.success(res.data.message || (isRTL ? `تم العثور على ${numbers.length} رقم` : `Found ${numbers.length} number(s)`));
       } else {
-        toast('لم يتم العثور على أرقام مسجلة لهذا المعرّف');
+        toast((isRTL ? 'لم يتم العثور على أرقام مسجلة لهذا المعرّف' : 'No numbers found for this ID'));
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل جلب أرقام الهواتف من Meta', { duration: 6000 });
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل جلب أرقام الهواتف من Meta' : 'Failed to fetch phone numbers from Meta'), { duration: 6000 });
     } finally {
       setDiscovering(false);
     }
@@ -287,7 +289,7 @@ const WhatsAppSettings = () => {
   // -------------------------------------------------------------------
   const handleDiscoverTemplates = async () => {
     if (!settings.phone_number_id && !settings.waba_id) {
-      toast.error('أدخل Phone Number ID أو WABA ID أولاً لجلب القوالب');
+      toast.error((isRTL ? 'أدخل Phone Number ID أو WABA ID أولاً لجلب القوالب' : 'Enter the Phone Number ID or WABA ID first to fetch templates'));
       return;
     }
     setDiscoveringTemplates(true);
@@ -300,12 +302,12 @@ const WhatsAppSettings = () => {
         setSettings(prev => ({ ...prev, waba_id: res.data.wabaId }));
       }
       if (templates.length > 0) {
-        toast.success(res.data.message || `تم العثور على ${templates.length} قالب`);
+        toast.success(res.data.message || (isRTL ? `تم العثور على ${templates.length} قالب` : `Found ${templates.length} template(s)`));
       } else {
-        toast('لم يتم العثور على قوالب مسجلة لهذا الحساب');
+        toast((isRTL ? 'لم يتم العثور على قوالب مسجلة لهذا الحساب' : 'No templates found for this account'));
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل جلب القوالب من Meta', { duration: 7000 });
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل جلب القوالب من Meta' : 'Failed to fetch templates from Meta'), { duration: 7000 });
     } finally {
       setDiscoveringTemplates(false);
     }
@@ -345,12 +347,12 @@ const WhatsAppSettings = () => {
       const res = await api.get('/whatsapp/diagnose');
       setDiagnosticReport(res.data?.report || res.data);
       if (res.data?.status === 'success') {
-        toast.success('الاتصال والتوكن ومعرّف الهاتف سليم 100%!');
+        toast.success((isRTL ? 'الاتصال والتوكن ومعرّف الهاتف سليم 100%!' : 'Connection, token and phone ID are all valid!'));
       } else {
-        toast.error('تم اكتشاف خطأ في الصلاحيات أو المعرّف — راجع التقرير بالأسفل');
+        toast.error((isRTL ? 'تم اكتشاف خطأ في الصلاحيات أو المعرّف — راجع التقرير بالأسفل' : 'A permissions or ID error was found. See the report below'));
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل تشخيص الاتصال');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل تشخيص الاتصال' : 'Connection diagnosis failed'));
     } finally {
       setDiagnosing(false);
     }
@@ -361,23 +363,23 @@ const WhatsAppSettings = () => {
   // -------------------------------------------------------------------
   const handleConnectCoexistence = async () => {
     if (!coexistenceEnabled) {
-      toast.error('ميزة Coexistence معطلة حالياً (Feature Flag: ENABLE_WHATSAPP_COEXISTENCE=false). قم بتفعيلها في متغيرات البيئة بـ Staging.', { duration: 6000 });
+      toast.error((isRTL ? 'ميزة Coexistence معطلة حالياً (Feature Flag: ENABLE_WHATSAPP_COEXISTENCE=false). قم بتفعيلها في متغيرات البيئة بـ Staging.' : 'Coexistence is currently disabled (Feature Flag: ENABLE_WHATSAPP_COEXISTENCE=false). Enable it in the environment variables.'), { duration: 6000 });
       return;
     }
     if (!metaAppId) {
-      toast.error('معرّف تطبيق Meta (META_APP_ID) غير مضبوط في متغيرات بيئة السيرفر.', { duration: 6000 });
+      toast.error((isRTL ? 'معرّف تطبيق Meta (META_APP_ID) غير مضبوط في متغيرات بيئة السيرفر.' : 'The Meta app ID (META_APP_ID) is not set in the server environment.'), { duration: 6000 });
       return;
     }
     if (!embeddedSignupConfigId) {
-      toast.error('معرّف الإعداد (META_EMBEDDED_SIGNUP_CONFIG_ID) غير مضبوط في متغيرات بيئة السيرفر.', { duration: 6000 });
+      toast.error((isRTL ? 'معرّف الإعداد (META_EMBEDDED_SIGNUP_CONFIG_ID) غير مضبوط في متغيرات بيئة السيرفر.' : 'The config ID (META_EMBEDDED_SIGNUP_CONFIG_ID) is not set in the server environment.'), { duration: 6000 });
       return;
     }
     if (!window.FB) {
-      toast.error('جاري تحميل Meta Facebook SDK، يرجى المحاولة بعد قليل أو التأكد من عدم حجب نطاق Meta في المتصفح.', { duration: 6000 });
+      toast.error((isRTL ? 'جاري تحميل Meta Facebook SDK، يرجى المحاولة بعد قليل أو التأكد من عدم حجب نطاق Meta في المتصفح.' : 'The Meta Facebook SDK is loading. Try again shortly and make sure your browser is not blocking Meta domains.'), { duration: 6000 });
       return;
     }
 
-    if(syncContactsOptIn || syncHistoryOptIn){toast.error('مزامنة السجل وجهات الاتصال غير متاحة في مسار الربط الآمن الحالي. ألغِ الاختيار للمتابعة.');return;}
+    if(syncContactsOptIn || syncHistoryOptIn){toast.error((isRTL ? 'مزامنة السجل وجهات الاتصال غير متاحة في مسار الربط الآمن الحالي. ألغِ الاختيار للمتابعة.' : 'History and contacts sync is not available in the current secure linking flow. Clear the option to continue.'));return;}
     // A ref locks synchronously, including before React commits a re-render.
     if (signupAttempt.current) return;
     const startingToken = localStorage.getItem('token');
@@ -403,7 +405,7 @@ const WhatsAppSettings = () => {
       if(!serverAttempt)throw Error('Missing server attempt');
       sessionStorage.setItem(pendingKey,serverAttempt);
     } catch {
-      if(signupAttempt.current===starting){signupAttempt.current=null;setIsConnectingCoexistence(false);toast.error('تعذر بدء ربط آمن. أعد تسجيل الدخول وحاول مرة أخرى.');}
+      if(signupAttempt.current===starting){signupAttempt.current=null;setIsConnectingCoexistence(false);toast.error((isRTL ? 'تعذر بدء ربط آمن. أعد تسجيل الدخول وحاول مرة أخرى.' : 'Could not start a secure link. Sign in again and retry.'));}
       return;
     }
     const attempt = createSignupAttempt({
@@ -417,8 +419,8 @@ const WhatsAppSettings = () => {
         api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/cancel',{}, {assertRequestContext}).then(()=>sessionStorage.removeItem(pendingKey)).catch(()=>{});
         signupAttempt.current = null;
         setIsConnectingCoexistence(false);
-        if (reason === 'cancel') toast('تم إلغاء نافذة ربط Meta من قبل المستخدم');
-        else toast.error('لم تكتمل بيانات ربط Meta بشكل آمن. أغلق نوافذ الربط القديمة ثم أعد المحاولة.');
+        if (reason === 'cancel') toast((isRTL ? 'تم إلغاء نافذة ربط Meta من قبل المستخدم' : 'The Meta linking window was closed by the user'));
+        else toast.error((isRTL ? 'لم تكتمل بيانات ربط Meta بشكل آمن. أغلق نوافذ الربط القديمة ثم أعد المحاولة.' : 'Meta linking data did not complete securely. Close any old linking windows and try again.'));
       }
     });
     signupAttempt.current = attempt;
@@ -448,7 +450,7 @@ const WhatsAppSettings = () => {
 
   const completeCoexistenceOnboarding = async (payload, attempt, syncOptions, assertRequestContext, serverAttempt,pendingKey) => {
     try {
-      toast.loading('جاري التحقق من الحساب وتسجيل Coexistence...', { id: 'coex-onboard' });
+      toast.loading((isRTL ? 'جاري التحقق من الحساب وتسجيل Coexistence...' : 'Verifying the account and registering Coexistence...'), { id: 'coex-onboard' });
       let res = payload ? await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/complete', payload, { assertRequestContext }) : await api.get('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt),{assertRequestContext});
       if (signupAttempt.current !== attempt) return;
       for(let check=0;res.data?.data?.status==='processing' && check<10;check++){
@@ -458,24 +460,24 @@ const WhatsAppSettings = () => {
       }
       if(res.data?.data?.status==='confirmation_required'){
         const preview=res.data.data;
-        if(!preview.displayPhoneNumber || (payload && preview.phoneId!==payload.phone_number_id))throw Error('بيانات معاينة الرقم غير مكتملة.');
+        if(!preview.displayPhoneNumber || (payload && preview.phoneId!==payload.phone_number_id))throw Error((isRTL ? 'بيانات معاينة الرقم غير مكتملة.' : 'Number preview data is incomplete.'));
         if(!(await confirmNumber(preview))){await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/cancel',{}, {assertRequestContext});sessionStorage.removeItem(pendingKey);return;}
-        if(signupAttempt.current!==attempt||!assertRequestContext())throw Error('سياق الربط تغير. أعد المحاولة.');
+        if(signupAttempt.current!==attempt||!assertRequestContext())throw Error((isRTL ? 'سياق الربط تغير. أعد المحاولة.' : 'The linking context changed. Try again.'));
         res=await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/confirm',{phone_number_id:preview.phoneId},{assertRequestContext});
         if(signupAttempt.current!==attempt)return;
       }
-      if(res.data?.data?.status==='open'){await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/cancel',{}, {assertRequestContext});sessionStorage.removeItem(pendingKey);throw Error('أعد الضغط لبدء تفويض جديد.');}
+      if(res.data?.data?.status==='open'){await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/cancel',{}, {assertRequestContext});sessionStorage.removeItem(pendingKey);throw Error((isRTL ? 'أعد الضغط لبدء تفويض جديد.' : 'Click again to start a new authorization.'));}
       if(res.data?.data?.status==='reserved'){res=await api.post('/whatsapp/coexistence/verified/attempts/'+encodeURIComponent(serverAttempt)+'/resume',{}, {assertRequestContext});}
-      if(['expired','failed','cancelled'].includes(res.data?.data?.status)){sessionStorage.removeItem(pendingKey);throw Error('انتهت محاولة الربط. اضغط الربط لبدء محاولة جديدة.');}
-      if(res.data?.data?.status!=='linked')throw Error('الربط قيد التحقق ولم يتم تفعيله بعد.');
+      if(['expired','failed','cancelled'].includes(res.data?.data?.status)){sessionStorage.removeItem(pendingKey);throw Error((isRTL ? 'انتهت محاولة الربط. اضغط الربط لبدء محاولة جديدة.' : 'The linking attempt expired. Click Connect to start a new one.'));}
+      if(res.data?.data?.status!=='linked')throw Error((isRTL ? 'الربط قيد التحقق ولم يتم تفعيله بعد.' : 'Linking is being verified and is not active yet.'));
       sessionStorage.removeItem(pendingKey);
-      toast.success(res.data?.message || 'تم ربط رقم WhatsApp Business بنجاح في وضع Coexistence!', { id: 'coex-onboard' });
+      toast.success(res.data?.message || (isRTL ? 'تم ربط رقم WhatsApp Business بنجاح في وضع Coexistence!' : 'WhatsApp Business number linked in Coexistence mode!'), { id: 'coex-onboard' });
       fetchAccounts();
       fetchSettings();
     } catch (err) {
       if (signupAttempt.current !== attempt) return;
       if(err.response?.data?.code==='ONBOARDING_CONTEXT_REJECTED')sessionStorage.removeItem(pendingKey);
-      toast.error(err.response?.data?.message || err.message || 'تعذر إكمال الربط الآن. اضغط الربط مجدداً لاستكمال المحاولة المحفوظة. فشل إتمام ربط Coexistence مع Meta', { id: 'coex-onboard', duration: 8000 });
+      toast.error(err.response?.data?.message || err.message || (isRTL ? 'تعذر إكمال الربط الآن. اضغط الربط مجدداً لاستكمال المحاولة المحفوظة. فشل إتمام ربط Coexistence مع Meta' : 'Could not complete linking now. Click Connect again to resume the saved attempt. Coexistence linking with Meta failed'), { id: 'coex-onboard', duration: 8000 });
     } finally {
       if (signupAttempt.current === attempt) {
         attempt.dispose();
@@ -516,7 +518,7 @@ const WhatsAppSettings = () => {
     <div className="whatsapp-settings-page" style={{ padding: '24px', maxWidth: 800 }}>
       <style>{`.whatsapp-settings-page,.whatsapp-settings-page *{box-sizing:border-box}.whatsapp-settings-page{width:100%;min-width:0}.whatsapp-settings-page input,.whatsapp-settings-page select{max-width:100%}@media(max-width:600px){.whatsapp-settings-page{padding:16px!important}.whatsapp-settings-page [style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}.whatsapp-settings-page [style*="min-width: 220px"]{min-width:0!important}.whatsapp-settings-page [style*="display: flex"]{flex-wrap:wrap}.whatsapp-settings-page *{min-width:0!important;overflow-wrap:anywhere}.whatsapp-settings-page .whatsapp-variable-row{max-width:100%;width:100%}.whatsapp-settings-page .whatsapp-variable-row input,.whatsapp-settings-page .whatsapp-variable-row select{width:100%;flex-basis:100%!important}.whatsapp-settings-page button{max-width:100%}.whatsapp-settings-page table{table-layout:fixed;width:100%}}`}</style>
       <IntegrationsSubNav />
-      {numberPreview && <div role="dialog" aria-modal="true" tabIndex={-1} onKeyDown={event=>{if(event.key==='Escape')settleNumberPreview(false);if(event.key==='Tab'){event.preventDefault();const buttons=[...event.currentTarget.querySelectorAll('button')];buttons[(buttons.indexOf(document.activeElement)+1)%buttons.length]?.focus();}}} aria-label="تأكيد ربط رقم واتساب" style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',padding:16}}><div dir="rtl" style={{background:'white',borderRadius:12,padding:20,width:'min(100%,420px)',maxHeight:'85vh',overflowY:'auto'}}><h2 style={{fontSize:20}}>تأكيد ربط رقم واتساب</h2><p>راجع الرقم قبل ربطه بالشركة والفرع الحاليين.</p><p dir="ltr" style={{fontSize:22,fontWeight:700,overflowWrap:'anywhere'}}>{numberPreview.displayPhoneNumber}</p><p>{numberPreview.verifiedName}</p><p>لن يتم الربط إذا اخترت إلغاء.</p><div style={{display:'flex',gap:12}}><button type="button" style={{minHeight:44,padding:'10px 14px'}} onClick={()=>settleNumberPreview(true)}>تأكيد ربط الرقم</button><button type="button" autoFocus style={{minHeight:44,padding:'10px 14px'}} onClick={()=>settleNumberPreview(false)}>إلغاء الربط</button></div></div></div>}
+      {numberPreview && <div role="dialog" aria-modal="true" tabIndex={-1} onKeyDown={event=>{if(event.key==='Escape')settleNumberPreview(false);if(event.key==='Tab'){event.preventDefault();const buttons=[...event.currentTarget.querySelectorAll('button')];buttons[(buttons.indexOf(document.activeElement)+1)%buttons.length]?.focus();}}} aria-label={isRTL ? "تأكيد ربط رقم واتساب" : "Confirm WhatsApp number linking"} style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',padding:16}}><div dir="rtl" style={{background:'white',borderRadius:12,padding:20,width:'min(100%,420px)',maxHeight:'85vh',overflowY:'auto'}}><h2 style={{fontSize:20}}>{isRTL ? 'تأكيد ربط رقم واتساب' : 'Confirm WhatsApp number linking'}</h2><p>{isRTL ? 'راجع الرقم قبل ربطه بالشركة والفرع الحاليين.' : 'Review the number before linking it to the current company and branch.'}</p><p dir="ltr" style={{fontSize:22,fontWeight:700,overflowWrap:'anywhere'}}>{numberPreview.displayPhoneNumber}</p><p>{numberPreview.verifiedName}</p><p>{isRTL ? 'لن يتم الربط إذا اخترت إلغاء.' : 'Nothing will be linked if you cancel.'}</p><div style={{display:'flex',gap:12}}><button type="button" style={{minHeight:44,padding:'10px 14px'}} onClick={()=>settleNumberPreview(true)}>{isRTL ? 'تأكيد ربط الرقم' : 'Confirm linking'}</button><button type="button" autoFocus style={{minHeight:44,padding:'10px 14px'}} onClick={()=>settleNumberPreview(false)}>{isRTL ? 'إلغاء الربط' : 'Cancel linking'}</button></div></div></div>}
 
 
       {/* Header */}
@@ -531,7 +533,7 @@ const WhatsAppSettings = () => {
         <div>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>WhatsApp Integration</h2>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-            ربط أرقام واتساب لكل شركة. تشغيل البوت مؤجل في هذا الإصدار.
+            {isRTL ? 'ربط أرقام واتساب لكل شركة. تشغيل البوت مؤجل في هذا الإصدار.' : 'Link WhatsApp numbers for each company. Running the bot is postponed in this release.'}
           </p>
         </div>
         {/* Active badge */}
@@ -564,7 +566,7 @@ const WhatsAppSettings = () => {
       }}>
         <Info size={18} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
         <div style={{ fontSize: 13, color: '#1e40af', lineHeight: 1.6 }}>
-          البوت ومزامنة جهات الاتصال والسجل القديم مؤجلة، ولا تبدأ بمجرد ربط الرقم.
+          {isRTL ? 'البوت ومزامنة جهات الاتصال والسجل القديم مؤجلة، ولا تبدأ بمجرد ربط الرقم.' : 'The bot, contacts sync and old history sync are postponed and do not start just by linking the number.'}
         </div>
       </div>
 
@@ -596,7 +598,7 @@ const WhatsAppSettings = () => {
               }}
             >
               <RefreshCw size={14} className={syncingAccounts ? 'animate-spin' : ''} />
-              {coexistenceEnabled ? 'استخدم الربط المؤكد أدناه' : syncingAccounts ? 'Syncing...' : 'Sync Numbers from Meta'}
+              {coexistenceEnabled ? (isRTL ? 'استخدم الربط المؤكد أدناه' : 'Use the confirmed linking below') : syncingAccounts ? 'Syncing...' : 'Sync Numbers from Meta'}
             </button>
 
             <button
@@ -622,7 +624,7 @@ const WhatsAppSettings = () => {
           <div style={{ padding: '24px', textAlign: 'center', background: '#f8fafc', borderRadius: 8, border: '1px dashed #cbd5e1' }}>
             <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 600, color: '#475569' }}>No WhatsApp numbers synced yet</p>
             <p style={{ margin: 0, fontSize: 12, color: '#94a3b8' }}>
-              لإضافة رقم جديد، استخدم Connect WhatsApp Business ثم راجع الرقم وأكد ربطه.
+              {isRTL ? 'لإضافة رقم جديد، استخدم Connect WhatsApp Business ثم راجع الرقم وأكد ربطه.' : 'To add a new number, use Connect WhatsApp Business, then review the number and confirm linking.'}
             </p>
           </div>
         ) : (
@@ -673,7 +675,7 @@ const WhatsAppSettings = () => {
                             background: '#fef2f2', color: '#b91c1c', fontSize: 11,
                             padding: '1px 7px', borderRadius: 12, fontWeight: 700
                           }}>
-                            ⛔ الربط مفصول
+                            {isRTL ? '⛔ الربط مفصول' : '⛔ Link disconnected'}
                           </span>
                         )}
                       </div>
@@ -691,7 +693,7 @@ const WhatsAppSettings = () => {
                         color: (acc.connection_type === 'coexistence' && acc.coexistence_status === 'disconnected') ? '#b91c1c' : (acc.is_active ? '#15803d' : '#b91c1c')
                       }}>
                         {acc.connection_type === 'coexistence' && acc.coexistence_status === 'disconnected'
-                          ? 'الربط مفصول (Disconnected)'
+                          ? (isRTL ? 'الربط مفصول (Disconnected)' : 'Disconnected')
                           : (acc.is_active ? 'Active' : 'Disabled')}
                       </span>
                     </td>
@@ -701,7 +703,7 @@ const WhatsAppSettings = () => {
                           <button
                             type="button"
                             disabled={acc.connection_type === 'coexistence' && acc.coexistence_status === 'disconnected'}
-                            title={acc.connection_type === 'coexistence' && acc.coexistence_status === 'disconnected' ? 'أعد ربط الرقم من تطبيق WhatsApp أولاً' : ''}
+                            title={acc.connection_type === 'coexistence' && acc.coexistence_status === 'disconnected' ? (isRTL ? 'أعد ربط الرقم من تطبيق WhatsApp أولاً' : 'Relink the number from the WhatsApp app first') : ''}
                             onClick={() => handleSetDefaultAccount(acc.id)}
                             style={{
                               background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155',
@@ -740,10 +742,10 @@ const WhatsAppSettings = () => {
       <div style={{ marginBottom: 24 }}>
         <div style={{ marginBottom: 14 }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
-            طريقة ربط واتساب (WhatsApp Connection Method)
+            {isRTL ? 'طريقة ربط واتساب (WhatsApp Connection Method)' : 'WhatsApp Connection Method'}
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            اختر الطريقة المناسبة لعملك: الاحتفاظ بتطبيق WhatsApp Business على الموبايل (Coexistence) أو الربط السحابي المباشر (Cloud API).
+            {isRTL ? 'اختر الطريقة المناسبة لعملك: الاحتفاظ بتطبيق WhatsApp Business على الموبايل (Coexistence) أو الربط السحابي المباشر (Cloud API).' : 'Choose the method that fits your business: keep the WhatsApp Business app on your phone (Coexistence) or connect directly through the cloud (Cloud API).'}
           </p>
         </div>
 
@@ -772,7 +774,7 @@ const WhatsAppSettings = () => {
                 </div>
                 <div>
                   <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
-                    ربط واتساب بيزنس بالموبايل (Coexistence)
+                    {isRTL ? 'ربط واتساب بيزنس بالموبايل (Coexistence)' : 'Link WhatsApp Business on your phone (Coexistence)'}
                   </h4>
                   <span style={{ fontSize: 12, color: '#64748b' }}>WhatsApp Business Mobile App + Cloud API</span>
                 </div>
@@ -782,12 +784,12 @@ const WhatsAppSettings = () => {
                   padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700,
                   display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap'
                 }}>
-                  <Sparkles size={12} /> ميزة جديدة (Hybrid)
+                  <Sparkles size={12} /> {isRTL ? 'ميزة جديدة (Hybrid)' : 'New feature (Hybrid)'}
                 </div>
               </div>
 
               <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, margin: '0 0 14px' }}>
-                احتفظ باستخدام تطبيق WhatsApp Business على هاتفك للمحادثات اليدوية، واربطه بالـ CRM في نفس الوقت لمزامنة الرسائل والرسائل الترحيبية التلقائية.
+                {isRTL ? 'احتفظ باستخدام تطبيق WhatsApp Business على هاتفك للمحادثات اليدوية، واربطه بالـ CRM في نفس الوقت لمزامنة الرسائل والرسائل الترحيبية التلقائية.' : 'Keep using the WhatsApp Business app on your phone for manual chats and link it to the CRM at the same time to sync messages and send automatic welcome messages.'}
               </p>
 
               <div style={{
@@ -795,17 +797,17 @@ const WhatsAppSettings = () => {
                 padding: '10px 12px', marginBottom: 16, fontSize: 12, color: '#475569'
               }}>
                 <div style={{ fontWeight: 600, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Info size={14} color="#0284c7" /> إعدادات الربط المحلية (ليست تحققًا من Meta):
+                  <Info size={14} color="#0284c7" /> {isRTL ? 'إعدادات الربط المحلية (ليست تحققًا من Meta):' : 'Local linking settings (not verified by Meta):'}
                 </div>
                 <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.5 }}>
                   <li>
-                    Meta App ID: {metaAppId ? <span style={{ color: '#16a34a', fontWeight: 600 }}>تم إدخاله ({metaAppId})</span> : <span style={{ color: '#dc2626', fontWeight: 600 }}>غير مضبوط في البيئة</span>}
+                    Meta App ID: {metaAppId ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{isRTL ? 'تم إدخاله (' : 'Entered ('}{metaAppId})</span> : <span style={{ color: '#dc2626', fontWeight: 600 }}>{isRTL ? 'غير مضبوط في البيئة' : 'Not set in the environment'}</span>}
                   </li>
                   <li>
-                    Config ID: {embeddedSignupConfigId ? <span style={{ color: '#16a34a', fontWeight: 600 }}>تم إدخاله</span> : <span style={{ color: '#dc2626', fontWeight: 600 }}>غير مضبوط في البيئة</span>}
+                    Config ID: {embeddedSignupConfigId ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{isRTL ? 'تم إدخاله' : 'Entered'}</span> : <span style={{ color: '#dc2626', fontWeight: 600 }}>{isRTL ? 'غير مضبوط في البيئة' : 'Not set in the environment'}</span>}
                   </li>
                   <li>
-                    Feature Flag: {coexistenceEnabled ? <span style={{ color: '#16a34a', fontWeight: 600 }}>مفعّل</span> : <span style={{ color: '#eab308', fontWeight: 600 }}>معطّل افتراضياً لحماية الإنتاج</span>}
+                    Feature Flag: {coexistenceEnabled ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{isRTL ? 'مفعّل' : 'Enabled'}</span> : <span style={{ color: '#eab308', fontWeight: 600 }}>{isRTL ? 'معطّل افتراضياً لحماية الإنتاج' : 'Disabled by default to protect production'}</span>}
                   </li>
                 </ul>
               </div>
@@ -815,7 +817,7 @@ const WhatsAppSettings = () => {
               background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8,
               padding: '10px 12px', marginBottom: 12, fontSize: 12, color: '#475569'
             }}>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>مزامنة جهات الاتصال والسجل القديم مؤجلة:</div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>{isRTL ? 'مزامنة جهات الاتصال والسجل القديم مؤجلة:' : 'Contacts and old history sync is postponed:'}</div>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 6, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -824,7 +826,7 @@ const WhatsAppSettings = () => {
                   onChange={(e) => setSyncContactsOptIn(e.target.checked)}
                   style={{ marginTop: 2 }}
                 />
-                <span>مزامنة جهات الاتصال من تطبيق WhatsApp Business إلى الـ CRM.</span>
+                <span>{isRTL ? 'مزامنة جهات الاتصال من تطبيق WhatsApp Business إلى الـ CRM.' : 'Syncing contacts from the WhatsApp Business app to the CRM.'}</span>
               </label>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
                 <input
@@ -835,7 +837,7 @@ const WhatsAppSettings = () => {
                   style={{ marginTop: 2 }}
                 />
                 <span>
-                  طلب استيراد سجل المحادثات القديمة. لا يصل أي سجل إلا إذا وافق صاحب الرقم على مشاركته من داخل تطبيق WhatsApp أثناء الربط. يمكن طلبه مرة واحدة فقط وخلال 24 ساعة من الربط.
+                  {isRTL ? 'طلب استيراد سجل المحادثات القديمة. لا يصل أي سجل إلا إذا وافق صاحب الرقم على مشاركته من داخل تطبيق WhatsApp أثناء الربط. يمكن طلبه مرة واحدة فقط وخلال 24 ساعة من الربط.' : 'Request to import old chat history. No history arrives unless the number owner agrees to share it inside the WhatsApp app during linking. It can be requested only once, within 24 hours of linking.'}
                 </span>
               </label>
             </div>
@@ -864,10 +866,10 @@ const WhatsAppSettings = () => {
                 }}
               >
                 <Smartphone size={16} />
-                {isConnectingCoexistence ? 'جاري الاتصال بـ Meta...' : 'Connect WhatsApp Business'}
+                {isConnectingCoexistence ? (isRTL ? 'جاري الاتصال بـ Meta...' : 'Connecting to Meta...') : 'Connect WhatsApp Business'}
               </button>
               <span style={{ display: 'block', textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 6 }}>
-                يتطلب إعداد Meta Embedded Signup والتحقق من أهلية الحساب قبل نجاح الربط
+                {isRTL ? 'يتطلب إعداد Meta Embedded Signup والتحقق من أهلية الحساب قبل نجاح الربط' : 'Requires Meta Embedded Signup setup and account eligibility verification before linking succeeds'}
               </span>
             </div>
           </div>
@@ -895,7 +897,7 @@ const WhatsAppSettings = () => {
                 </div>
                 <div>
                   <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
-                    الربط التقليدي — Cloud API
+                    {isRTL ? 'الربط التقليدي — Cloud API' : 'Classic linking — Cloud API'}
                   </h4>
                   <span style={{ fontSize: 12, color: '#64748b' }}>Meta Cloud API Direct Credentials</span>
                 </div>
@@ -905,12 +907,12 @@ const WhatsAppSettings = () => {
                   padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700,
                   display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap'
                 }}>
-                  <ShieldCheck size={12} /> الحالي — يُحافظ عليه
+                  <ShieldCheck size={12} /> {isRTL ? 'الحالي — يُحافظ عليه' : 'Current, kept as is'}
                 </div>
               </div>
 
               <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, margin: '0 0 14px' }}>
-                إدخال Phone Number ID وAccess Token يدويًا ومزامنة الأرقام من لوحة Meta Developers. الخيار الأنسب للأرقام المخصصة للبوتات فقط بدون استخدام تطبيق الهاتف.
+                {isRTL ? 'إدخال Phone Number ID وAccess Token يدويًا ومزامنة الأرقام من لوحة Meta Developers. الخيار الأنسب للأرقام المخصصة للبوتات فقط بدون استخدام تطبيق الهاتف.' : 'Enter the Phone Number ID and Access Token manually and sync numbers from the Meta Developers dashboard. Best for numbers dedicated to bots only, without using the phone app.'}
               </p>
 
               <div style={{
@@ -918,10 +920,10 @@ const WhatsAppSettings = () => {
                 padding: '10px 12px', marginBottom: 16, fontSize: 12, color: '#475569'
               }}>
                 <div style={{ fontWeight: 600, marginBottom: 2 }}>
-                  الحالة: {settings.has_access_token ? '✅ التوكن محفوظ ومتصل' : '⚠️ بانتظار إدخال البيانات'}
+                  {isRTL ? 'الحالة:' : 'Status:'} {settings.has_access_token ? (isRTL ? '✅ التوكن محفوظ ومتصل' : '✅ Token saved and connected') : (isRTL ? '⚠️ بانتظار إدخال البيانات' : '⚠️ Waiting for details')}
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b' }}>
-                  {settings.phone_number_id ? `رقم الهاتف: ${settings.phone_number_id}` : 'لم يتم ربط رقم افتراضي بعد'}
+                  {settings.phone_number_id ? (isRTL ? `رقم الهاتف: ${settings.phone_number_id}` : `Phone number: ${settings.phone_number_id}`) : (isRTL ? 'لم يتم ربط رقم افتراضي بعد' : 'No default number linked yet')}
                 </div>
               </div>
             </div>
@@ -942,7 +944,7 @@ const WhatsAppSettings = () => {
                   textDecoration: 'none'
                 }}
               >
-                تعديل إعدادات Cloud API بالأسفل ↓
+                {isRTL ? 'تعديل إعدادات Cloud API بالأسفل ↓' : 'Edit Cloud API settings below ↓'}
               </a>
             </div>
           </div>
@@ -964,7 +966,7 @@ const WhatsAppSettings = () => {
             <div style={{ gridColumn: '1 / -1' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <label style={{ fontSize: 13, fontWeight: 600 }}>
-                  Phone Number ID (معرّف رقم الهاتف) *
+                  {isRTL ? 'Phone Number ID (معرّف رقم الهاتف) *' : 'Phone Number ID *'}
                 </label>
                 <button
                   type="button"
@@ -976,7 +978,7 @@ const WhatsAppSettings = () => {
                     cursor: discovering || !settings.phone_number_id ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {discovering ? 'جاري البحث في Meta...' : '🔍 جلب أرقام الهواتف من Meta'}
+                  {discovering ? (isRTL ? 'جاري البحث في Meta...' : 'Searching Meta...') : (isRTL ? '🔍 جلب أرقام الهواتف من Meta' : '🔍 Fetch phone numbers from Meta')}
                 </button>
               </div>
 
@@ -997,7 +999,7 @@ const WhatsAppSettings = () => {
               {discoveredNumbers.length > 0 && (
                 <div style={{ marginTop: 10, padding: 12, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', marginBottom: 8 }}>
-                    📱 الأرقام المسجلة في حسابك على Meta:
+                    {isRTL ? '📱 الأرقام المسجلة في حسابك على Meta:' : '📱 Numbers registered on your Meta account:'}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {discoveredNumbers.map(item => (
@@ -1009,7 +1011,7 @@ const WhatsAppSettings = () => {
                           type="button"
                           onClick={() => {
                             handleChange('phone_number_id', item.id);
-                            toast.success(`تم اختيار الرقم: ${item.display_phone_number}`);
+                            toast.success((isRTL ? `تم اختيار الرقم: ${item.display_phone_number}` : `Number selected: ${item.display_phone_number}`));
                           }}
                           style={{
                             background: '#16a34a', color: 'white', border: 'none',
@@ -1017,7 +1019,7 @@ const WhatsAppSettings = () => {
                             cursor: 'pointer'
                           }}
                         >
-                          استخدام هذا الرقم
+                          {isRTL ? 'استخدام هذا الرقم' : 'Use this number'}
                         </button>
                       </div>
                     ))}
@@ -1026,20 +1028,20 @@ const WhatsAppSettings = () => {
               )}
 
               <div style={{ margin: '6px 0 0', fontSize: 12, color: '#b45309', background: '#fffbeb', padding: '8px 12px', borderRadius: 8, border: '1px solid #fde68a', lineHeight: 1.5 }}>
-                💡 <strong>تنبيه هام:</strong> تأكد من وضع <strong>Phone number ID</strong> (معرّف رقم الهاتف) وليس معرّف التطبيق (App ID) أو معرّف الحساب الإعلاني. تجده في لوحة تحكم Meta Developers تحت: <strong>WhatsApp &gt; API Setup &gt; Phone number ID</strong>.
+                💡 <strong>{isRTL ? 'تنبيه هام:' : 'Important:'}</strong> {isRTL ? 'تأكد من وضع' : 'Make sure to enter the'} <strong>Phone number ID</strong> {isRTL ? '(معرّف رقم الهاتف) وليس معرّف التطبيق (App ID) أو معرّف الحساب الإعلاني. تجده في لوحة تحكم Meta Developers تحت:' : 'and not the App ID or the ad account ID. You can find it in the Meta Developers dashboard under:'} <strong>WhatsApp &gt; API Setup &gt; Phone number ID</strong>.
               </div>
             </div>
 
             {/* WhatsApp Business Account ID (WABA ID) */}
             <div style={{ gridColumn: '1 / -1' }}>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                WhatsApp Business Account ID (WABA ID) (اختياري - لجلب القوالب تلقائياً)
+                {isRTL ? 'WhatsApp Business Account ID (WABA ID) (اختياري - لجلب القوالب تلقائياً)' : 'WhatsApp Business Account ID (WABA ID) (optional, to fetch templates automatically)'}
               </label>
               <input
                 type="text"
                 value={settings.waba_id || ''}
                 onChange={e => handleChange('waba_id', e.target.value)}
-                placeholder="e.g. 102938475610293 (انسخه من صفحة WhatsApp > API Setup)"
+                placeholder={isRTL ? "e.g. 102938475610293 (انسخه من صفحة WhatsApp > API Setup)" : "e.g. 102938475610293 (copy it from WhatsApp > API Setup)"}
                 style={{
                   width: '100%', padding: '9px 12px', borderRadius: 8,
                   border: '1px solid var(--border)', fontSize: 14,
@@ -1047,7 +1049,7 @@ const WhatsAppSettings = () => {
                 }}
               />
               <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                معرّف الحساب التجاري (تجده في نفس صفحة API Setup أسفل حقل Phone number ID مباشرة)
+                {isRTL ? 'معرّف الحساب التجاري (تجده في نفس صفحة API Setup أسفل حقل Phone number ID مباشرة)' : 'The business account ID (found on the same API Setup page, right below the Phone number ID field)'}
               </p>
             </div>
 
@@ -1055,7 +1057,7 @@ const WhatsAppSettings = () => {
             <div style={{ gridColumn: '1 / -1' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <label style={{ fontSize: 13, fontWeight: 600 }}>
-                  Access Token {settings.has_access_token ? '(محفوظ في النظام)' : '*'}
+                  Access Token {settings.has_access_token ? (isRTL ? '(محفوظ في النظام)' : '(saved in the system)') : '*'}
                 </label>
                 {settings.has_access_token && (
                   <button
@@ -1066,7 +1068,7 @@ const WhatsAppSettings = () => {
                       fontWeight: 700, cursor: 'pointer', textDecoration: 'underline'
                     }}
                   >
-                    {showTokenInput ? 'إلغاء التعديل' : '🔄 تعديل / إدخال توكن جديد'}
+                    {showTokenInput ? (isRTL ? 'إلغاء التعديل' : 'Cancel editing') : (isRTL ? '🔄 تعديل / إدخال توكن جديد' : '🔄 Edit / enter a new token')}
                   </button>
                 )}
               </div>
@@ -1079,10 +1081,10 @@ const WhatsAppSettings = () => {
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#065f46', fontSize: 13, fontWeight: 600 }}>
                     <CheckCircle size={18} color="#10b981" />
-                    <span>التوكن محفوظ ونشط في قاعدة البيانات ({settings.token_preview || '••••••••••••••••'})</span>
+                    <span>{isRTL ? 'التوكن محفوظ ونشط في قاعدة البيانات (' : 'Token saved and active in the database ('}{settings.token_preview || '••••••••••••••••'})</span>
                   </div>
                   <span style={{ fontSize: 11, background: '#d1fae5', color: '#047857', padding: '3px 10px', borderRadius: 6, fontWeight: 700 }}>
-                    تم إدخاله للاستخدام ✅
+                    {isRTL ? 'تم إدخاله للاستخدام ✅' : 'Entered for use ✅'}
                   </span>
                 </div>
               ) : (
@@ -1091,7 +1093,7 @@ const WhatsAppSettings = () => {
                     type={showToken ? 'text' : 'password'}
                     value={settings.access_token}
                     onChange={e => handleChange('access_token', e.target.value)}
-                    placeholder={settings.has_access_token ? 'أدخل التوكن الجديد هنا أو اتركه فارغاً للاحتفاظ بالتوكن الحالي...' : 'Permanent system-user token (e.g. EAAB...)'}
+                    placeholder={settings.has_access_token ? (isRTL ? 'أدخل التوكن الجديد هنا أو اتركه فارغاً للاحتفاظ بالتوكن الحالي...' : 'Enter the new token here or leave empty to keep the current token...') : 'Permanent system-user token (e.g. EAAB...)'}
                     required={!settings.has_access_token}
                     style={{
                       width: '100%', padding: '9px 40px 9px 12px', borderRadius: 8,
@@ -1113,7 +1115,7 @@ const WhatsAppSettings = () => {
               )}
 
               <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                استخدم توكن مستخدم النظام الدائم (System User Token) مع صلاحيات <code>whatsapp_business_messaging</code> و <code>whatsapp_business_management</code>
+                {isRTL ? 'استخدم توكن مستخدم النظام الدائم (System User Token) مع صلاحيات' : 'Use a permanent System User Token with the permissions'} <code>whatsapp_business_messaging</code> {isRTL ? 'و' : 'and'} <code>whatsapp_business_management</code>
               </p>
             </div>
           </div>
@@ -1145,7 +1147,7 @@ const WhatsAppSettings = () => {
                     cursor: discoveringTemplates || !settings.phone_number_id ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {discoveringTemplates ? 'جاري جلب القوالب...' : '🔍 جلب القوالب من Meta'}
+                  {discoveringTemplates ? (isRTL ? 'جاري جلب القوالب...' : 'Fetching templates...') : (isRTL ? '🔍 جلب القوالب من Meta' : '🔍 Fetch templates from Meta')}
                 </button>
               </div>
               <input
@@ -1165,13 +1167,13 @@ const WhatsAppSettings = () => {
               {discoveredTemplates.length > 0 && (
                 <div style={{ marginTop: 10, padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>📑 القوالب المسجلة في حسابك على Meta ({discoveredTemplates.length}):</span>
+                    <span>{isRTL ? '📑 القوالب المسجلة في حسابك على Meta (' : '📑 Templates registered on your Meta account ('}{discoveredTemplates.length}):</span>
                     <button
                       type="button"
                       onClick={() => setDiscoveredTemplates([])}
                       style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 12, cursor: 'pointer' }}
                     >
-                      إخفاء القائمة ✕
+                      {isRTL ? 'إخفاء القائمة ✕' : 'Hide list ✕'}
                     </button>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
@@ -1193,7 +1195,7 @@ const WhatsAppSettings = () => {
                               {t.status}
                             </span>
                             <span style={{ fontSize: 11, color: '#64748b' }}>
-                              اللغة: <strong>{t.language}</strong>
+                              {isRTL ? 'اللغة:' : 'Language:'} <strong>{t.language}</strong>
                             </span>
                           </div>
                           {isApproved && (
@@ -1211,7 +1213,7 @@ const WhatsAppSettings = () => {
                                   handleChange('template_language_en', t.language);
                                   setTestLang('en');
                                 }
-                                toast.success(`تم اختيار القالب: ${t.name} (${t.language})`);
+                                toast.success((isRTL ? `تم اختيار القالب: ${t.name} (${t.language})` : `Template selected: ${t.name} (${t.language})`));
                               }}
                               style={{
                                 background: '#2563eb', color: 'white', border: 'none',
@@ -1219,7 +1221,7 @@ const WhatsAppSettings = () => {
                                 cursor: 'pointer'
                               }}
                             >
-                              استخدام هذا القالب
+                              {isRTL ? 'استخدام هذا القالب' : 'Use this template'}
                             </button>
                           )}
                         </div>
@@ -1230,7 +1232,7 @@ const WhatsAppSettings = () => {
               )}
 
               <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                يجب أن يطابق اسم القالب في Meta بالضبط (حروف صغيرة وشرطة سفلية، مثل: <code>hello_world</code> أو <code>welcome_lead</code>)
+                {isRTL ? 'يجب أن يطابق اسم القالب في Meta بالضبط (حروف صغيرة وشرطة سفلية، مثل:' : 'Must match the template name in Meta exactly (lowercase letters and underscores, for example:'} <code>hello_world</code> {isRTL ? 'أو' : 'or'} <code>welcome_lead</code>)
               </p>
             </div>
 
@@ -1263,12 +1265,12 @@ const WhatsAppSettings = () => {
                     background: 'white'
                   }}
                 >
-                  <option value="ar">العربية — Arabic (ar)</option>
-                  <option value="ar_SA">العربية (السعودية) — (ar_SA)</option>
-                  <option value="ar_EG">العربية (مصر) — (ar_EG)</option>
+                  <option value="ar">{isRTL ? 'العربية — Arabic (ar)' : 'Arabic (ar)'}</option>
+                  <option value="ar_SA">{isRTL ? 'العربية (السعودية) — (ar_SA)' : 'Arabic (Saudi Arabia) (ar_SA)'}</option>
+                  <option value="ar_EG">{isRTL ? 'العربية (مصر) — (ar_EG)' : 'Arabic (Egypt) (ar_EG)'}</option>
                 </select>
               )}
-              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>رمز لغة القالب المعتمد في Meta</p>
+              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>{isRTL ? 'رمز لغة القالب المعتمد في Meta' : 'The template language code approved in Meta'}</p>
             </div>
 
             <div>
@@ -1304,7 +1306,7 @@ const WhatsAppSettings = () => {
                   <option value="en_GB">English (UK) — (en_GB)</option>
                 </select>
               )}
-              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>رمز لغة القالب المعتمد في Meta</p>
+              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>{isRTL ? 'رمز لغة القالب المعتمد في Meta' : 'The template language code approved in Meta'}</p>
             </div>
           </div>
 
@@ -1313,10 +1315,10 @@ const WhatsAppSettings = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div>
                 <label style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>🧩</span> ربط متغيرات قالب واتساب الافتراضية (Default Variable Mapping)
+                  <span>🧩</span> {isRTL ? 'ربط متغيرات قالب واتساب الافتراضية (Default Variable Mapping)' : 'Default WhatsApp template variable mapping'}
                 </label>
                 <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                  حدد الحقول التي ستملأ المتغيرات <code>{`{1}`}</code>, <code>{`{2}`}</code>... عند إرسال رسائل الترحيب للعملاء الجدد (يمكن تخصيص كل نموذج Meta Form على حدة أيضاً).
+                  {isRTL ? 'حدد الحقول التي ستملأ المتغيرات' : 'Choose the fields that will fill the variables'} <code>{`{1}`}</code>, <code>{`{2}`}</code>... {isRTL ? 'عند إرسال رسائل الترحيب للعملاء الجدد (يمكن تخصيص كل نموذج Meta Form على حدة أيضاً).' : 'when sending welcome messages to new customers (each Meta Form can also be customized separately).'}
                 </p>
               </div>
               <button
@@ -1328,7 +1330,7 @@ const WhatsAppSettings = () => {
                   padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer'
                 }}
               >
-                <Plus size={14} /> إضافة متغير
+                <Plus size={14} /> {isRTL ? 'إضافة متغير' : 'Add variable'}
               </button>
             </div>
 
@@ -1352,27 +1354,27 @@ const WhatsAppSettings = () => {
                       fontSize: 13, background: 'white', flex: 1.2
                     }}
                   >
-                    <option value="customer_name">👤 اسم العميل (Customer Name)</option>
-                    <option value="product_name">🛍️ اسم المنتج (Product Name - من إعلان العميل)</option>
-                    <option value="product_price">💰 سعر المنتج (Product Price)</option>
-                    <option value="product_sku">🏷️ كود المنتج (Product SKU)</option>
-                    <option value="product_description">📝 وصف المنتج (Product Description)</option>
-                    <option value="employee_name">👔 اسم الموظف المسؤول (Assigned Rep)</option>
-                    <option value="employee_phone">📞 هاتف الموظف (Rep Phone)</option>
-                    <option value="employee_email">✉️ بريد الموظف (Rep Email)</option>
-                    <option value="customer_phone">📱 هاتف العميل (Customer Phone)</option>
-                    <option value="customer_company">🏢 شركة العميل (Customer Company)</option>
-                    <option value="customer_city">📍 مدينة / عنوان العميل (Customer City)</option>
-                    <option value="branch_name">🏢 اسم الفرع (Branch Name)</option>
-                    <option value="form_name">📋 اسم النموذج الإعلاني (Form Name)</option>
-                    <option value="campaign_name">📢 اسم الحملة الإعلانية (Campaign Name)</option>
-                    <option value="custom_text">✏️ نص مخصص / كود خصم (Custom Text)</option>
+                    <option value="customer_name">{isRTL ? '👤 اسم العميل (Customer Name)' : '👤 Customer Name'}</option>
+                    <option value="product_name">{isRTL ? '🛍️ اسم المنتج (Product Name - من إعلان العميل)' : '🛍️ Product Name (from the customer\'s ad)'}</option>
+                    <option value="product_price">{isRTL ? '💰 سعر المنتج (Product Price)' : '💰 Product Price'}</option>
+                    <option value="product_sku">{isRTL ? '🏷️ كود المنتج (Product SKU)' : '🏷️ Product SKU'}</option>
+                    <option value="product_description">{isRTL ? '📝 وصف المنتج (Product Description)' : '📝 Product Description'}</option>
+                    <option value="employee_name">{isRTL ? '👔 اسم الموظف المسؤول (Assigned Rep)' : '👔 Assigned Rep'}</option>
+                    <option value="employee_phone">{isRTL ? '📞 هاتف الموظف (Rep Phone)' : '📞 Rep Phone'}</option>
+                    <option value="employee_email">{isRTL ? '✉️ بريد الموظف (Rep Email)' : '✉️ Rep Email'}</option>
+                    <option value="customer_phone">{isRTL ? '📱 هاتف العميل (Customer Phone)' : '📱 Customer Phone'}</option>
+                    <option value="customer_company">{isRTL ? '🏢 شركة العميل (Customer Company)' : '🏢 Customer Company'}</option>
+                    <option value="customer_city">{isRTL ? '📍 مدينة / عنوان العميل (Customer City)' : '📍 Customer City / Address'}</option>
+                    <option value="branch_name">{isRTL ? '🏢 اسم الفرع (Branch Name)' : '🏢 Branch Name'}</option>
+                    <option value="form_name">{isRTL ? '📋 اسم النموذج الإعلاني (Form Name)' : '📋 Form Name'}</option>
+                    <option value="campaign_name">{isRTL ? '📢 اسم الحملة الإعلانية (Campaign Name)' : '📢 Campaign Name'}</option>
+                    <option value="custom_text">{isRTL ? '✏️ نص مخصص / كود خصم (Custom Text)' : '✏️ Custom Text / discount code'}</option>
                   </select>
 
                   {v.type === 'custom_text' ? (
                     <input
                       type="text"
-                      placeholder="أدخل النص المخصص (مثال: كود الخصم)..."
+                      placeholder={isRTL ? "أدخل النص المخصص (مثال: كود الخصم)..." : "Enter custom text (e.g. discount code)..."}
                       value={v.custom_value || ''}
                       onChange={(e) => handleUpdateVariable(idx, 'custom_value', e.target.value)}
                       style={{
@@ -1383,14 +1385,14 @@ const WhatsAppSettings = () => {
                   ) : (
                     <input
                       type="text"
-                      placeholder="قيمة بديلة إذا كانت فارغة (Fallback)..."
+                      placeholder={isRTL ? "قيمة بديلة إذا كانت فارغة (Fallback)..." : "Fallback value if empty..."}
                       value={v.fallback || ''}
                       onChange={(e) => handleUpdateVariable(idx, 'fallback', e.target.value)}
                       style={{
                         padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border)',
                         fontSize: 13, background: 'white', flex: 1
                       }}
-                      title="تُرسل في حال كانت القيمة الأساسية فارغة"
+                      title={isRTL ? "تُرسل في حال كانت القيمة الأساسية فارغة" : "Sent when the main value is empty"}
                     />
                   )}
 
@@ -1402,7 +1404,7 @@ const WhatsAppSettings = () => {
                         background: '#fee2e2', color: '#dc2626', border: 'none',
                         borderRadius: 6, padding: '7px', cursor: 'pointer', display: 'flex', alignItems: 'center'
                       }}
-                      title="حذف المتغير"
+                      title={isRTL ? "حذف المتغير" : "Delete variable"}
                     >
                       <Trash2 size={15} />
                     </button>
@@ -1413,19 +1415,19 @@ const WhatsAppSettings = () => {
 
             {/* Live Preview */}
             <div style={{ padding: '10px 14px', background: '#ecfdf5', borderRadius: 8, border: '1px solid #a7f3d0', fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
-              <strong>معاينة تلقائية للمتغيرات عند الإرسال:</strong>
+              <strong>{isRTL ? 'معاينة تلقائية للمتغيرات عند الإرسال:' : 'Automatic preview of the variables when sending:'}</strong>
               <div style={{ marginTop: 6, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {Array.isArray(settings.variable_mapping) && settings.variable_mapping.map((v, i) => {
-                  let sample = 'أحمد محمد';
-                  if (v.type === 'product_name') sample = 'باقة التسويق الرقمي (أو المنتج المحدد)';
+                  let sample = (isRTL ? 'أحمد محمد' : 'Ahmed Mohamed');
+                  if (v.type === 'product_name') sample = (isRTL ? 'باقة التسويق الرقمي (أو المنتج المحدد)' : 'Digital marketing package (or the selected product)');
                   else if (v.type === 'product_price') sample = '1,500 EGP';
                   else if (v.type === 'product_sku') sample = 'PRD-001';
-                  else if (v.type === 'employee_name') sample = 'فريق المبيعات';
+                  else if (v.type === 'employee_name') sample = (isRTL ? 'فريق المبيعات' : 'Sales team');
                   else if (v.type === 'employee_phone') sample = '01012345678';
-                  else if (v.type === 'branch_name') sample = 'الفرع الرئيسي';
+                  else if (v.type === 'branch_name') sample = (isRTL ? 'الفرع الرئيسي' : 'Main Branch');
                   else if (v.type === 'custom_text') sample = v.custom_value || 'PROMO20';
                   else if (v.type === 'customer_phone') sample = '01099887766';
-                  else if (v.type === 'form_name') sample = 'نموذج فيسبوك ليدز';
+                  else if (v.type === 'form_name') sample = (isRTL ? 'نموذج فيسبوك ليدز' : 'Facebook Leads form');
                   return (
                     <span key={i} style={{ background: 'white', padding: '3px 10px', borderRadius: 6, border: '1px solid #bbf7d0', fontFamily: 'monospace' }}>
                       <strong>{`{${i + 1}}`}</strong>: {sample}
@@ -1676,7 +1678,7 @@ const WhatsAppSettings = () => {
           <Send size={16} /> Send Test Message
         </h3>
         <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
-          تحقق من الربط بإرسال رسالة تجريبية لأي رقم. يتم فحص الرقم تلقائياً في بيانات العملاء: إذا كان مسجلاً في النظام سيتم استخدام اسمه الفعلي في متغير القالب، وإذا لم يكن مسجلاً سيتم استخدام رقم هاتفه كاسم.
+          {isRTL ? 'تحقق من الربط بإرسال رسالة تجريبية لأي رقم. يتم فحص الرقم تلقائياً في بيانات العملاء: إذا كان مسجلاً في النظام سيتم استخدام اسمه الفعلي في متغير القالب، وإذا لم يكن مسجلاً سيتم استخدام رقم هاتفه كاسم.' : 'Verify the link by sending a test message to any number. The number is checked automatically against customer records: if it is registered, the customer\'s real name is used in the template variable. If not, the phone number is used as the name.'}
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -1728,10 +1730,10 @@ const WhatsAppSettings = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={18} color="#0284c7" /> أداة فحص وتشخيص الاتصال مع Meta
+              <ShieldCheck size={18} color="#0284c7" /> {isRTL ? 'أداة فحص وتشخيص الاتصال مع Meta' : 'Meta connection check and diagnosis tool'}
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              تتحقق من صلاحية الـ Token، التطبيق المربوط به، وصلاحية الوصول للرقم لكشف سبب أي رفض من Meta فوراً.
+              {isRTL ? 'تتحقق من صلاحية الـ Token، التطبيق المربوط به، وصلاحية الوصول للرقم لكشف سبب أي رفض من Meta فوراً.' : 'Checks the Token validity, the app it is linked to, and access to the number to reveal the reason for any rejection from Meta right away.'}
             </p>
           </div>
           <button
@@ -1744,14 +1746,14 @@ const WhatsAppSettings = () => {
               borderRadius: 8, fontWeight: 700, cursor: diagnosing ? 'not-allowed' : 'pointer', fontSize: 13
             }}
           >
-            {diagnosing ? 'جاري الفحص...' : '🩺 فحص الاتصال والتوكن الآن'}
+            {diagnosing ? (isRTL ? 'جاري الفحص...' : 'Checking...') : (isRTL ? '🩺 فحص الاتصال والتوكن الآن' : '🩺 Check connection and token now')}
           </button>
         </div>
 
         {diagnosticReport && (
           <div style={{ marginTop: 14, padding: 16, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <div style={{ fontSize: 14, fontWeight: 800, color: '#1e293b', marginBottom: 10 }}>
-              نتائج الفحص والتشخيص من سيرفرات Meta:
+              {isRTL ? 'نتائج الفحص والتشخيص من سيرفرات Meta:' : 'Check and diagnosis results from Meta servers:'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {diagnosticReport.steps?.map((s, idx) => (
@@ -1796,10 +1798,10 @@ const WhatsAppSettings = () => {
       }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#14532d', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <MessageCircle size={18} color="#16a34a" /> قواعد إشعارات الموظفين وسجل تسليم رسائل واتساب
+            <MessageCircle size={18} color="#16a34a" /> {isRTL ? 'قواعد إشعارات الموظفين وسجل تسليم رسائل واتساب' : 'Employee notification rules and WhatsApp delivery log'}
           </h3>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#166534' }}>
-            تحكم في تفعيل/إيقاف تنبيهات الموظفين (`lead.assigned`, `task.assigned`, `task.overdue`, `activity.reminder`) وإرسال الفواتير (`invoice.delivery`) وراجع سجل التسليم وحالات `wamid`.
+            {isRTL ? 'تحكم في تفعيل/إيقاف تنبيهات الموظفين' : 'Turn employee alerts on or off'} (`lead.assigned`, `task.assigned`, `task.overdue`, `activity.reminder`) {isRTL ? 'وإرسال الفواتير' : 'and invoice delivery'} (`invoice.delivery`) {isRTL ? 'وراجع سجل التسليم وحالات' : 'and review the delivery log and'} `wamid`.
           </p>
         </div>
         <button
@@ -1819,7 +1821,7 @@ const WhatsAppSettings = () => {
             cursor: 'pointer'
           }}
         >
-          <ExternalLink size={15} /> إدارة قواعد الإشعارات وسجل التسليم
+          <ExternalLink size={15} /> {isRTL ? 'إدارة قواعد الإشعارات وسجل التسليم' : 'Manage notification rules and delivery log'}
         </button>
       </div>
     </div>

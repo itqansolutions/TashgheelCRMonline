@@ -1324,7 +1324,7 @@ const SalesManagement = () => {
                             <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                               <span className="truncate max-w-[200px]">
                                 {deal.customer_name || '-'}
-                                {deal.unit_number && <span className="text-sky-600 font-semibold mr-1"> • وحدة {deal.unit_number}</span>}
+                                {deal.unit_number && <span className="text-sky-600 font-semibold mr-1"> • {isRTL ? 'وحدة' : 'Unit'} {deal.unit_number}</span>}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 <button

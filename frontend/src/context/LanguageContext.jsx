@@ -61,6 +61,9 @@ export const LanguageProvider = ({ children }) => {
       }
     } else if (fallbackOrParams && typeof fallbackOrParams === 'object') {
       params = fallbackOrParams;
+      if (typeof fallbackOrParams.defaultValue === 'string') {
+        fallback = fallbackOrParams.defaultValue;
+      }
       if (typeof maybeParams === 'string') {
         fallback = maybeParams;
       }

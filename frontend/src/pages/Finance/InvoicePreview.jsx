@@ -93,12 +93,21 @@ const InvoicePreview = () => {
 
         setRecipientPhone(inv?.customer_phone || '');
         setCustomMessage(
+            isRTL ? (
             `مرحباً ${customerName}،\n` +
             `مرفق تفاصيل الفاتورة رقم (${inv?.invoice_number}) الصادرة من ${orgName}:\n` +
             `• إجمالي الفاتورة: ${formattedTotal} ج.م\n` +
             `• المبلغ المتبقي: ${formattedRemaining} ج.م\n` +
             `• موعد الاستحقاق: ${dueDate}\n\n` +
             `شكراً لتعاملكم معنا.`
+        ) : (
+            `Hello ${customerName},\n` +
+            `Attached are the details of invoice no. (${inv?.invoice_number}) issued by ${orgName}:\n` +
+            `• Invoice total: ${formattedTotal} EGP\n` +
+            `• Remaining amount: ${formattedRemaining} EGP\n` +
+            `• Due date: ${dueDate}\n\n` +
+            `Thank you for your business.`
+        )
         );
         setShowWhatsAppModal(true);
     };

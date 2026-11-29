@@ -56,7 +56,10 @@
     "selectFileFirst": "من فضلك اختر ملفاً أولاً",
     "uploadSuccess": "تم رفع الملف بنجاح",
     "retry": "إعادة المحاولة",
-    "currency": "ج.م"
+    "currency": "ج.م",
+    "clear": "مسح الاختيار",
+    "confirm": "تأكيد",
+    "sending": "جاري الإرسال..."
   },
   "header": {
     "searchPlaceholder": "بحث عن عملاء، صفقات، فواتير...",
@@ -815,7 +818,8 @@
       "by": "بواسطة",
       "pendingSaved": "السعر أقل من سعر الوحدة فاتبعت للمدير للموافقة. سعر الصفقة ماتغيرش.",
       "notePlaceholder": "ملاحظة على القرار (اختياري)"
-    }
+    },
+    "moveToStage": "نقل إلى مرحلة"
   },
   "finance": {
     "title": "المالية",
@@ -972,7 +976,10 @@
       "paymentPurposePlaceholder": "مثال: دفعة للمورد عن فاتورة توريد رقم...",
       "expenseTitle": "عنوان المصروف",
       "expensePlaceholder": "مثال: فاتورة كهرباء، استضافة خوادم، إيجار...",
-      "expenseCategory": "تصنيف المصروف"
+      "expenseCategory": "تصنيف المصروف",
+      "typeService": "خدمة",
+      "typeNonInventory": "غير مخزني",
+      "typeInventory": "مخزني"
     },
     "invoicePreview": {
       "backToLedger": "العودة للفواتير والمالية",
@@ -2083,7 +2090,8 @@
         "targetOverview": "التارجت والإنجاز",
         "deals": "الصفقات ومراحلها",
         "commissionsLedger": "سجل العمولات",
-        "monthlySettlements": "التسويات الشهرية"
+        "monthlySettlements": "التسويات الشهرية",
+        "targets": "الأهداف"
       },
       "dealsPipeline": "الصفقات ومراحل العمل",
       "noDeals": "لا توجد صفقات مسندة لهذا المندوب",

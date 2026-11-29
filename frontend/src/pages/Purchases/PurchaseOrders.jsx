@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import PurchasesSubNav from '../../components/Purchases/PurchasesSubNav';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 const PurchaseOrders = () => {
+  const { isRTL } = useLanguage();
   const { user } = useAuth();
   const isManagerOrAdmin = user?.role === 'admin' || user?.role === 'manager';
 
@@ -64,8 +66,8 @@ const PurchaseOrders = () => {
     warehouse_id: '',
     order_date: new Date().toISOString().split('T')[0],
     expected_delivery_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-    payment_terms: 'Cash on Delivery (نقدًا عند الاستلام)',
-    shipping_terms: 'Delivered to Warehouse (تسليم مخزن العميل)',
+    payment_terms: (isRTL ? 'Cash on Delivery (نقدًا عند الاستلام)' : 'Cash on Delivery'),
+    shipping_terms: (isRTL ? 'Delivered to Warehouse (تسليم مخزن العميل)' : 'Delivered to Warehouse'),
     shipping_cost: 0,
     notes: '',
     items: [
@@ -275,7 +277,7 @@ const PurchaseOrders = () => {
     if (!receivingOrder || submittingReceive) return;
 
     if (!receiveWarehouseId) {
-      toast.error('يرجى اختيار مخزن الاستلام.');
+      toast.error((isRTL ? 'يرجى اختيار مخزن الاستلام.' : 'Please select the receiving warehouse.'));
       return;
     }
 
@@ -283,11 +285,11 @@ const PurchaseOrders = () => {
     for (const item of receiveItemsList) {
       const qty = parseFloat(item.receive_now);
       if (isNaN(qty) || qty < 0) {
-        toast.error(`كمية غير صالحة للصنف ${item.product_name}`);
+        toast.error((isRTL ? `كمية غير صالحة للصنف ${item.product_name}` : `Invalid quantity for item ${item.product_name}`));
         return;
       }
       if (qty > item.remaining) {
-        toast.error(`لا يمكن استلام ${qty} وحدة من ${item.product_name}. المتبقي ${item.remaining} وحدة فقط.`);
+        toast.error((isRTL ? `لا يمكن استلام ${qty} وحدة من ${item.product_name}. المتبقي ${item.remaining} وحدة فقط.` : `Cannot receive ${qty} units of ${item.product_name}. Only ${item.remaining} units remain.`));
         return;
       }
       if (qty > 0) {
@@ -299,7 +301,7 @@ const PurchaseOrders = () => {
     }
 
     if (itemsToReceive.length === 0) {
-      toast.error('يرجى تحديد كمية أكبر من صفر لصنف واحد على الأقل.');
+      toast.error((isRTL ? 'يرجى تحديد كمية أكبر من صفر لصنف واحد على الأقل.' : 'Please enter a quantity greater than zero for at least one item.'));
       return;
     }
 
@@ -316,7 +318,7 @@ const PurchaseOrders = () => {
       const res = await api.post(`/purchase-orders/${receivingOrder.id}/receive`, payload, {
         headers: { 'Idempotency-Key': idempotencyKey }
       });
-      toast.success(res.data?.message || 'تم استلام البضاعة بنجاح.');
+      toast.success(res.data?.message || (isRTL ? 'تم استلام البضاعة بنجاح.' : 'Goods received successfully.'));
       setShowReceiveModal(false);
 
       if (res.data?.data && selectedOrder && selectedOrder.id === receivingOrder.id) {
@@ -328,7 +330,7 @@ const PurchaseOrders = () => {
         await handleOpenDetail(receivingOrder.id);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل في استلام البضاعة.');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل في استلام البضاعة.' : 'Failed to receive the goods.'));
     } finally {
       setSubmittingReceive(false);
     }
@@ -502,7 +504,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a'
           }}>
-            <Clock size={13} /> مسودة (Draft)
+            <Clock size={13} /> {isRTL ? 'مسودة (Draft)' : 'Draft'}
           </span>
         );
       case 'approved':
@@ -512,7 +514,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd'
           }}>
-            <CheckCircle2 size={13} /> معتمد (Approved)
+            <CheckCircle2 size={13} /> {isRTL ? 'معتمد (Approved)' : 'Approved'}
           </span>
         );
       case 'sent_to_vendor':
@@ -522,7 +524,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0'
           }}>
-            <Send size={13} /> مُرسل للمورد (Sent)
+            <Send size={13} /> {isRTL ? 'مُرسل للمورد (Sent)' : 'Sent to vendor'}
           </span>
         );
       case 'partially_received':
@@ -532,7 +534,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a'
           }}>
-            <Package size={13} /> مستلم جزئيًا (Partially Received)
+            <Package size={13} /> {isRTL ? 'مستلم جزئيًا (Partially Received)' : 'Partially Received'}
           </span>
         );
       case 'completed':
@@ -542,7 +544,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0'
           }}>
-            <CheckCircle2 size={13} /> مكتمل الاستلام (Completed)
+            <CheckCircle2 size={13} /> {isRTL ? 'مكتمل الاستلام (Completed)' : 'Completed'}
           </span>
         );
       case 'cancelled':
@@ -552,7 +554,7 @@ const PurchaseOrders = () => {
             padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
             background: '#f1f5f9', color: '#64748b', border: '1px solid #e2e8f0'
           }}>
-            <XCircle size={13} /> مُلغى (Cancelled)
+            <XCircle size={13} /> {isRTL ? 'مُلغى (Cancelled)' : 'Cancelled'}
           </span>
         );
       default:
@@ -591,7 +593,7 @@ const PurchaseOrders = () => {
                   Purchase Orders
                 </h1>
                 <p style={{ margin: 0, fontSize: '13px', color: '#64748b', fontWeight: 500 }}>
-                  أوامر الشراء والالتزامات التعاقدية مع الموردين (Contractual Commitments)
+                  {isRTL ? 'أوامر الشراء والالتزامات التعاقدية مع الموردين (Contractual Commitments)' : 'Purchase orders and contractual commitments with vendors'}
                 </p>
               </div>
             </div>
@@ -637,7 +639,7 @@ const PurchaseOrders = () => {
               <FileText size={18} color="#0284c7" />
             </div>
             <div style={{ fontSize: '26px', fontWeight: 800, color: '#0f172a' }}>{orders.length}</div>
-            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>إجمالي أوامر الشراء المسجلة</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>{isRTL ? 'إجمالي أوامر الشراء المسجلة' : 'Total registered purchase orders'}</div>
           </div>
 
           <div style={{
@@ -645,11 +647,11 @@ const PurchaseOrders = () => {
             border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>Draft (مسودات)</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>{isRTL ? 'Draft (مسودات)' : 'Draft'}</span>
               <Clock size={18} color="#f59e0b" />
             </div>
             <div style={{ fontSize: '26px', fontWeight: 800, color: '#b45309' }}>{draftCount}</div>
-            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>بانتظار الاعتماد الإداري</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>{isRTL ? 'بانتظار الاعتماد الإداري' : 'Awaiting management approval'}</div>
           </div>
 
           <div style={{
@@ -657,11 +659,11 @@ const PurchaseOrders = () => {
             border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>Approved (معتمد)</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>{isRTL ? 'Approved (معتمد)' : 'Approved'}</span>
               <CheckCircle2 size={18} color="#0284c7" />
             </div>
             <div style={{ fontSize: '26px', fontWeight: 800, color: '#0369a1' }}>{approvedCount}</div>
-            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>جاهز للإرسال إلى المورد</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>{isRTL ? 'جاهز للإرسال إلى المورد' : 'Ready to send to the vendor'}</div>
           </div>
 
           <div style={{
@@ -669,11 +671,11 @@ const PurchaseOrders = () => {
             border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>Sent to Vendor (مرسل)</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>{isRTL ? 'Sent to Vendor (مرسل)' : 'Sent to Vendor'}</span>
               <Send size={18} color="#10b981" />
             </div>
             <div style={{ fontSize: '26px', fontWeight: 800, color: '#15803d' }}>{sentCount}</div>
-            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>التزام رسمي بانتظار التوريد</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>{isRTL ? 'التزام رسمي بانتظار التوريد' : 'Formal commitment awaiting delivery'}</div>
           </div>
 
           <div style={{
@@ -688,7 +690,7 @@ const PurchaseOrders = () => {
             <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
               {totalCommitment.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span style={{ fontSize: '14px', color: '#64748b' }}>EGP</span>
             </div>
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>قيمة الالتزامات التعاقدية القائمة</div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>{isRTL ? 'قيمة الالتزامات التعاقدية القائمة' : 'Value of outstanding contractual commitments'}</div>
           </div>
         </div>
 
@@ -732,7 +734,7 @@ const PurchaseOrders = () => {
                 fontSize: '13px', background: 'white', color: '#334155'
               }}
             >
-              <option value="all">All Vendors (كل الموردين)</option>
+              <option value="all">{isRTL ? 'All Vendors (كل الموردين)' : 'All Vendors'}</option>
               {vendors.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
@@ -747,7 +749,7 @@ const PurchaseOrders = () => {
                 fontSize: '13px', background: 'white', color: '#334155'
               }}
             >
-              <option value="all">All Warehouses (المخازن)</option>
+              <option value="all">{isRTL ? 'All Warehouses (المخازن)' : 'All Warehouses'}</option>
               {warehouses.map(w => (
                 <option key={w.id} value={w.id}>{w.name}</option>
               ))}
@@ -785,7 +787,7 @@ const PurchaseOrders = () => {
               <FileText size={48} strokeWidth={1.5} style={{ margin: '0 auto 12px auto', opacity: 0.5 }} />
               <h3 style={{ margin: 0, color: '#475569', fontSize: '16px' }}>No Purchase Orders Found</h3>
               <p style={{ margin: '6px 0 16px 0', fontSize: '13px' }}>
-                لا توجد أوامر شراء مطابقة للمعايير المحددة. يمكنك إنشاء أمر شراء من عرض سعر معتمد أو أمر مباشر.
+                {isRTL ? 'لا توجد أوامر شراء مطابقة للمعايير المحددة. يمكنك إنشاء أمر شراء من عرض سعر معتمد أو أمر مباشر.' : 'No purchase orders match the selected criteria. You can create a purchase order from an approved quotation or a direct order.'}
               </p>
               <button
                 onClick={() => setShowCreateModal(true)}
@@ -965,7 +967,7 @@ const PurchaseOrders = () => {
       </div>
 
       {/* CREATE PO MODAL */}
-      <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} variant="form" title="Create Purchase Order / إنشاء أمر شراء" footer={createRoute === 'pr' ? (<div className="procurement-editor-footer">
+      <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} variant="form" title={isRTL ? "Create Purchase Order / إنشاء أمر شراء" : "Create Purchase Order"} footer={createRoute === 'pr' ? (<div className="procurement-editor-footer">
                   <button
                     type="button"
                     onClick={() => setShowCreateModal(false)}
@@ -1028,7 +1030,7 @@ const PurchaseOrders = () => {
                   color: createRoute === 'pr' ? 'white' : '#64748b'
                 }}
               >
-                <ClipboardList size={16} /> Route 1: From Approved PR (تحويل من طلب شراء معتمد)
+                <ClipboardList size={16} /> {isRTL ? 'Route 1: From Approved PR (تحويل من طلب شراء معتمد)' : 'Route 1: From Approved PR'}
               </button>
 
               <button
@@ -1054,7 +1056,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Select Approved Purchase Request * (طلبات الشراء المعتمدة)
+                      {isRTL ? 'Select Approved Purchase Request * (طلبات الشراء المعتمدة)' : 'Select Approved Purchase Request *'}
                     </label>
                     <select
                       value={fromPrForm.purchase_request_id}
@@ -1074,7 +1076,7 @@ const PurchaseOrders = () => {
                     </select>
                     {approvedRequests.length === 0 && (
                       <div style={{ fontSize: '12px', color: '#b45309', marginTop: '6px' }}>
-                        ⚠️ لا توجد طلبات شراء معتمدة حالياً. يرجى اعتماد طلب شراء أولاً.
+                        {isRTL ? '⚠️ لا توجد طلبات شراء معتمدة حالياً. يرجى اعتماد طلب شراء أولاً.' : '⚠️ There are no approved purchase requests right now. Please approve a purchase request first.'}
                       </div>
                     )}
                   </div>
@@ -1086,7 +1088,7 @@ const PurchaseOrders = () => {
                     border: '1px solid #bae6fd', marginBottom: '16px'
                   }}>
                     <div style={{ fontWeight: 700, color: '#0369a1', fontSize: '13px', marginBottom: '6px' }}>
-                      Purchase Request Overview (ملخص طلب الشراء):
+                      {isRTL ? 'Purchase Request Overview (ملخص طلب الشراء):' : 'Purchase Request Overview:'}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '10px', fontSize: '12px', color: '#334155' }}>
                       <div><strong>PR Number:</strong> {selectedPrPreview.request_number}</div>
@@ -1100,7 +1102,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Select Supplier / Vendor * (المورد)
+                      {isRTL ? 'Select Supplier / Vendor * (المورد)' : 'Select Supplier / Vendor *'}
                     </label>
                     <select
                       value={fromPrForm.vendor_id}
@@ -1120,7 +1122,7 @@ const PurchaseOrders = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Delivery Warehouse * (مخزن الاستلام)
+                      {isRTL ? 'Delivery Warehouse * (مخزن الاستلام)' : 'Delivery Warehouse *'}
                     </label>
                     <select
                       value={fromPrForm.warehouse_id}
@@ -1141,7 +1143,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Expected Delivery Date (تاريخ التوريد المتوقع)
+                      {isRTL ? 'Expected Delivery Date (تاريخ التوريد المتوقع)' : 'Expected Delivery Date'}
                     </label>
                     <input
                       type="date"
@@ -1157,7 +1159,7 @@ const PurchaseOrders = () => {
 
                 <div style={{ marginBottom: '20px' }}>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                    Notes & Special Instructions (ملاحظات أمر الشراء)
+                    {isRTL ? 'Notes & Special Instructions (ملاحظات أمر الشراء)' : 'Notes & Special Instructions'}
                   </label>
                   <textarea
                     rows={2}
@@ -1181,7 +1183,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Vendor * (المورد)
+                      {isRTL ? 'Vendor * (المورد)' : 'Vendor *'}
                     </label>
                     <select
                       value={directForm.vendor_id}
@@ -1201,7 +1203,7 @@ const PurchaseOrders = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Warehouse * (المخزن المستلم)
+                      {isRTL ? 'Warehouse * (المخزن المستلم)' : 'Warehouse *'}
                     </label>
                     <select
                       value={directForm.warehouse_id}
@@ -1222,7 +1224,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Order Date * (تاريخ الأمر)
+                      {isRTL ? 'Order Date * (تاريخ الأمر)' : 'Order Date *'}
                     </label>
                     <input
                       type="date"
@@ -1238,7 +1240,7 @@ const PurchaseOrders = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Expected Delivery Date (تاريخ التوريد المتوقع)
+                      {isRTL ? 'Expected Delivery Date (تاريخ التوريد المتوقع)' : 'Expected Delivery Date'}
                     </label>
                     <input
                       type="date"
@@ -1255,7 +1257,7 @@ const PurchaseOrders = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Payment Terms (شروط الدفع)
+                      {isRTL ? 'Payment Terms (شروط الدفع)' : 'Payment Terms'}
                     </label>
                     <input
                       type="text"
@@ -1270,7 +1272,7 @@ const PurchaseOrders = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Shipping Terms (شروط الشحن)
+                      {isRTL ? 'Shipping Terms (شروط الشحن)' : 'Shipping Terms'}
                     </label>
                     <input
                       type="text"
@@ -1285,7 +1287,7 @@ const PurchaseOrders = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      Shipping Cost (مصاريف الشحن EGP)
+                      {isRTL ? 'Shipping Cost (مصاريف الشحن EGP)' : 'Shipping Cost (EGP)'}
                     </label>
                     <input
                       type="number"
@@ -1305,7 +1307,7 @@ const PurchaseOrders = () => {
                 <div style={{ marginBottom: '16px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <label style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
-                      Items & Pricing * (الأصناف والأسعار التعاقدية)
+                      {isRTL ? 'Items & Pricing * (الأصناف والأسعار التعاقدية)' : 'Items & Pricing *'}
                     </label>
                     <button
                       type="button"
@@ -1326,7 +1328,7 @@ const PurchaseOrders = () => {
                         display: 'grid', gridTemplateColumns: '3fr 1fr 1.5fr 1fr 1fr 40px',
                         gap: '8px', alignItems: 'center', marginBottom: idx < directForm.items.length - 1 ? '8px' : 0
                       }}>
-                        <label className="po-item-field"><span>Product * / الصنف</span><select
+                        <label className="po-item-field"><span>{isRTL ? 'Product * / الصنف' : 'Product *'}</span><select
                           value={it.product_id}
                           onChange={(e) => handleDirectItemChange(idx, 'product_id', e.target.value)}
                           required
@@ -1338,7 +1340,7 @@ const PurchaseOrders = () => {
                           ))}
                         </select></label>
 
-                        <label className="po-item-field"><span>Quantity / الكمية</span><input
+                        <label className="po-item-field"><span>{isRTL ? 'Quantity / الكمية' : 'Quantity'}</span><input
                           type="number"
                           step="0.001"
                           min="0.001"
@@ -1349,7 +1351,7 @@ const PurchaseOrders = () => {
                           style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                         /></label>
 
-                        <label className="po-item-field"><span>Unit price / سعر الوحدة</span><input
+                        <label className="po-item-field"><span>{isRTL ? 'Unit price / سعر الوحدة' : 'Unit price'}</span><input
                           type="number"
                           step="0.01"
                           min="0"
@@ -1360,7 +1362,7 @@ const PurchaseOrders = () => {
                           style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                         /></label>
 
-                        <label className="po-item-field"><span>Discount % / الخصم</span><input
+                        <label className="po-item-field"><span>{isRTL ? 'Discount % / الخصم' : 'Discount %'}</span><input
                           type="number"
                           step="0.01"
                           min="0"
@@ -1371,7 +1373,7 @@ const PurchaseOrders = () => {
                           style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                         /></label>
 
-                        <label className="po-item-field"><span>Tax % / الضريبة</span><input
+                        <label className="po-item-field"><span>{isRTL ? 'Tax % / الضريبة' : 'Tax %'}</span><input
                           type="number"
                           step="0.01"
                           min="0"
@@ -1381,7 +1383,7 @@ const PurchaseOrders = () => {
                           style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                         /></label>
 
-                        <label className="po-item-field"><span>Remove / حذف</span><button
+                        <label className="po-item-field"><span>{isRTL ? 'Remove / حذف' : 'Remove'}</span><button
                           type="button"
                           onClick={() => handleRemoveDirectItem(idx)}
                           style={{
@@ -1402,26 +1404,26 @@ const PurchaseOrders = () => {
                   border: '1px solid #e2e8f0', marginBottom: '16px'
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>
-                    <span>Net Subtotal (الأساس الخاضع للضريبة):</span>
+                    <span>{isRTL ? 'Net Subtotal (الأساس الخاضع للضريبة):' : 'Net Subtotal:'}</span>
                     <span>{directTotals.subtotal.toFixed(2)} EGP</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>
-                    <span>Total Discount (إجمالي الخصم):</span>
+                    <span>{isRTL ? 'Total Discount (إجمالي الخصم):' : 'Total Discount:'}</span>
                     <span>- {directTotals.discountAmount.toFixed(2)} EGP</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>
-                    <span>Total Tax (ضريبة القيمة المضافة):</span>
+                    <span>{isRTL ? 'Total Tax (ضريبة القيمة المضافة):' : 'Total Tax (VAT):'}</span>
                     <span>+ {directTotals.taxAmount.toFixed(2)} EGP</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>
-                    <span>Shipping (الشحن):</span>
+                    <span>{isRTL ? 'Shipping (الشحن):' : 'Shipping:'}</span>
                     <span>+ {directTotals.shippingCost.toFixed(2)} EGP</span>
                   </div>
                   <div style={{
                     display: 'flex', justifyContent: 'space-between', fontSize: '15px', fontWeight: 800,
                     color: '#0f172a', borderTop: '1px solid #cbd5e1', paddingTop: '6px'
                   }}>
-                    <span>Grand Total (الإجمالي النهائي):</span>
+                    <span>{isRTL ? 'Grand Total (الإجمالي النهائي):' : 'Grand Total:'}</span>
                     <span style={{ color: '#0284c7' }}>{directTotals.totalAmount.toFixed(2)} EGP</span>
                   </div>
                 </div>
@@ -1483,7 +1485,7 @@ const PurchaseOrders = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '20px' }}>
               <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '4px' }}>
-                  Vendor / المورد
+                  {isRTL ? 'Vendor / المورد' : 'Vendor'}
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
                   {selectedOrder.vendor_name}
@@ -1497,7 +1499,7 @@ const PurchaseOrders = () => {
 
               <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '4px' }}>
-                  Delivery Warehouse / مخزن الاستلام
+                  {isRTL ? 'Delivery Warehouse / مخزن الاستلام' : 'Delivery Warehouse'}
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
                   {selectedOrder.warehouse_name}
@@ -1511,7 +1513,7 @@ const PurchaseOrders = () => {
 
             {/* Commercial Terms */}
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '20px', fontSize: '12px' }}>
-              <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Commercial Terms (الشروط التجارية):</div>
+              <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>{isRTL ? 'Commercial Terms (الشروط التجارية):' : 'Commercial Terms:'}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', color: '#475569' }}>
                 <div><strong>Payment Terms:</strong> {selectedOrder.payment_terms || 'Standard Terms'}</div>
                 <div><strong>Shipping Terms:</strong> {selectedOrder.shipping_terms || 'Standard Delivery'}</div>
@@ -1647,13 +1649,13 @@ const PurchaseOrders = () => {
                     boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
                   }}
                 >
-                  <Package size={16} /> Receive Items / استلام بضاعة
+                  <Package size={16} /> {isRTL ? 'Receive Items / استلام بضاعة' : 'Receive Items'}
                 </button>
               )}
 
               {selectedOrder.status === 'completed' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#16a34a', fontWeight: 700, fontSize: '13px', padding: '8px 12px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
-                  <CheckCircle2 size={16} /> Fully Received (مكتمل الاستلام)
+                  <CheckCircle2 size={16} /> {isRTL ? 'Fully Received (مكتمل الاستلام)' : 'Fully Received'}
                 </div>
               )}
 
@@ -1689,7 +1691,7 @@ const PurchaseOrders = () => {
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Package size={20} color="#10b981" /> Receive Items / استلام بضاعة
+                  <Package size={20} color="#10b981" /> {isRTL ? 'Receive Items / استلام بضاعة' : 'Receive Items'}
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
                   Purchase Order: <strong>{receivingOrder.po_number}</strong> • Vendor: {receivingOrder.vendor_name}
@@ -1709,7 +1711,7 @@ const PurchaseOrders = () => {
                 {/* Destination Warehouse */}
                 <div style={{ marginBottom: '20px' }}>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                    Destination Warehouse / مخزن الاستلام *
+                    {isRTL ? 'Destination Warehouse / مخزن الاستلام *' : 'Destination Warehouse *'}
                   </label>
                   <select
                     value={receiveWarehouseId}
@@ -1733,7 +1735,7 @@ const PurchaseOrders = () => {
                 <div style={{ marginBottom: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
-                      Items to Receive / الأصناف المراد استلامها:
+                      {isRTL ? 'Items to Receive / الأصناف المراد استلامها:' : 'Items to Receive:'}
                     </div>
                     <button
                       type="button"
@@ -1743,18 +1745,18 @@ const PurchaseOrders = () => {
                         padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer'
                       }}
                     >
-                      استلام كامل المتبقي (Receive All Remaining)
+                      {isRTL ? 'استلام كامل المتبقي (Receive All Remaining)' : 'Receive All Remaining'}
                     </button>
                   </div>
 
                   <div className="responsive-table-region" role="region" tabIndex={0}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', color: '#475569', borderBottom: '2px solid #e2e8f0' }}>
-                        <th style={{ padding: '10px', textAlign: 'left' }}>Product / الصنف</th>
-                        <th style={{ padding: '10px', textAlign: 'center' }}>Ordered / مطلوب</th>
-                        <th style={{ padding: '10px', textAlign: 'center' }}>Received / تم استلامه</th>
-                        <th style={{ padding: '10px', textAlign: 'center' }}>Remaining / متبقي</th>
-                        <th style={{ padding: '10px', textAlign: 'center', width: '140px' }}>Receive Now / استلام الآن *</th>
+                        <th style={{ padding: '10px', textAlign: 'left' }}>{isRTL ? 'Product / الصنف' : 'Product'}</th>
+                        <th style={{ padding: '10px', textAlign: 'center' }}>{isRTL ? 'Ordered / مطلوب' : 'Ordered'}</th>
+                        <th style={{ padding: '10px', textAlign: 'center' }}>{isRTL ? 'Received / تم استلامه' : 'Received'}</th>
+                        <th style={{ padding: '10px', textAlign: 'center' }}>{isRTL ? 'Remaining / متبقي' : 'Remaining'}</th>
+                        <th style={{ padding: '10px', textAlign: 'center', width: '140px' }}>{isRTL ? 'Receive Now / استلام الآن *' : 'Receive Now *'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1789,7 +1791,7 @@ const PurchaseOrders = () => {
                               />
                             ) : (
                               <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 700 }}>
-                                مكتمل ✓
+                                {isRTL ? 'مكتمل ✓' : 'Complete ✓'}
                               </span>
                             )}
                           </td>
@@ -1802,13 +1804,13 @@ const PurchaseOrders = () => {
                 {/* Notes */}
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                    Receiving Notes / ملاحظات الاستلام (اختياري)
+                    {isRTL ? 'Receiving Notes / ملاحظات الاستلام (اختياري)' : 'Receiving Notes (optional)'}
                   </label>
                   <textarea
                     value={receiveNotes}
                     onChange={(e) => setReceiveNotes(e.target.value)}
                     rows={2}
-                    placeholder="e.g. تم الاستلام بحالة جيدة مع رقم بوليصة الشحن..."
+                    placeholder={isRTL ? "e.g. تم الاستلام بحالة جيدة مع رقم بوليصة الشحن..." : "e.g. Received in good condition with the shipping waybill number..."}
                     style={{
                       width: '100%', padding: '10px 14px', borderRadius: '8px',
                       border: '1px solid #cbd5e1', fontSize: '13px'
@@ -1827,7 +1829,7 @@ const PurchaseOrders = () => {
                     borderRadius: '8px', fontSize: '13px', fontWeight: 700, color: '#475569', cursor: 'pointer'
                   }}
                 >
-                  إلغاء (Cancel)
+                  {isRTL ? 'إلغاء (Cancel)' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
@@ -1840,7 +1842,7 @@ const PurchaseOrders = () => {
                     boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
                   }}
                 >
-                  <Package size={16} /> {submittingReceive ? 'جاري الاستلام...' : 'تأكيد استلام البضاعة (Confirm)'}
+                  <Package size={16} /> {submittingReceive ? (isRTL ? 'جاري الاستلام...' : 'Receiving...') : (isRTL ? 'تأكيد استلام البضاعة (Confirm)' : 'Confirm receipt')}
                 </button>
               </div>
             </form>
@@ -1860,7 +1862,7 @@ const PurchaseOrders = () => {
             padding: '20px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)'
           }}>
             <h3 style={{ margin: '0 0 10px 0', fontSize: '16px', fontWeight: 800, color: '#b91c1c' }}>
-              Cancel Purchase Order / إلغاء أمر الشراء
+              {isRTL ? 'Cancel Purchase Order / إلغاء أمر الشراء' : 'Cancel Purchase Order'}
             </h3>
             <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#64748b' }}>
               Please state the reason for cancelling this purchase order. This action cannot be reversed.

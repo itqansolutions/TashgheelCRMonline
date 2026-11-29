@@ -112,9 +112,9 @@ const Settings = () => {
       const res = await api.put('/tenants/my/customer-visibility', { customer_visibility_mode: mode });
       const saved = res.data?.data?.customer_visibility_mode;
       if (saved === 'shared' || saved === 'scoped') setCustomerVisibility(saved);
-      toast.success(mode === 'shared' ? 'كله يشوف العملاء' : 'تم التفعيل: كل واحد يشوف عملاءه');
+      toast.success(mode === 'shared' ? (isRTL ? 'كله يشوف العملاء' : 'Everyone sees all customers') : (isRTL ? 'تم التفعيل: كل واحد يشوف عملاءه' : 'Enabled: everyone sees their own customers'));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل حفظ إعداد رؤية العملاء');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل حفظ إعداد رؤية العملاء' : 'Failed to save the customer visibility setting'));
     } finally {
       setSavingVisibility(false);
     }
@@ -136,9 +136,9 @@ const Settings = () => {
       const res = await api.put('/tenants/my/costing-method', { costing_method: m });
       const saved = res.data?.data?.costing_method;
       if (saved === 'average' || saved === 'fifo') setCostingMethod(saved);
-      toast.success(m === 'fifo' ? 'تم التفعيل: الوارد أولاً يصرف أولاً (FIFO)' : 'تم التفعيل: متوسط التكلفة المرجح');
+      toast.success(m === 'fifo' ? (isRTL ? 'تم التفعيل: الوارد أولاً يصرف أولاً (FIFO)' : 'Enabled: first in, first out (FIFO)') : (isRTL ? 'تم التفعيل: متوسط التكلفة المرجح' : 'Enabled: weighted average cost'));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل حفظ طريقة حساب التكلفة');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل حفظ طريقة حساب التكلفة' : 'Failed to save the costing method'));
     } finally { setSavingCosting(false); }
   };
 
@@ -156,9 +156,9 @@ const Settings = () => {
     try {
       const res = await api.put('/tenants/my/negative-stock', { allow_negative_stock: v });
       setAllowNegStock(!!res.data?.data?.allow_negative_stock);
-      toast.success(v ? 'تم السماح بالبيع بدون رصيد مخزون' : 'تم منع البيع بدون رصيد مخزون');
+      toast.success(v ? (isRTL ? 'تم السماح بالبيع بدون رصيد مخزون' : 'Selling without stock balance is allowed') : (isRTL ? 'تم منع البيع بدون رصيد مخزون' : 'Selling without stock balance is blocked'));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل حفظ الإعداد');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل حفظ الإعداد' : 'Failed to save the setting'));
     } finally { setSavingNegStock(false); }
   };
 
@@ -234,9 +234,9 @@ const Settings = () => {
       if (res.data?.data) {
         setNotificationRules(res.data.data);
       }
-      toast.success('تم حفظ قواعد إشعارات واتساب والنظام بنجاح');
+      toast.success((isRTL ? 'تم حفظ قواعد إشعارات واتساب والنظام بنجاح' : 'WhatsApp and system notification rules saved'));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل حفظ قواعد الإشعارات');
+      toast.error(err.response?.data?.message || (isRTL ? 'فشل حفظ قواعد الإشعارات' : 'Failed to save notification rules'));
     } finally {
       setSavingRules(false);
     }
@@ -628,9 +628,9 @@ const Settings = () => {
                         type="text"
                         value={tenant.invoice_header_title || ''}
                         onChange={(e) => setTenant({...tenant, invoice_header_title: e.target.value})}
-                        placeholder="فاتورة ضريبية / TAX INVOICE"
+                        placeholder={isRTL ? "فاتورة ضريبية / TAX INVOICE" : "TAX INVOICE"}
                       />
-                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>النص الرئيسي الظاهر أعلى الفاتورة (الافتراضي: فاتورة ضريبية)</small>
+                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>{isRTL ? 'النص الرئيسي الظاهر أعلى الفاتورة (الافتراضي: فاتورة ضريبية)' : 'Main text shown at the top of the invoice (default: Tax Invoice)'}</small>
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'العنوان الفرعي للترويسة' : 'Invoice Header Subtitle / Tagline (العنوان الفرعي للترويسة)'}</label>
@@ -638,9 +638,9 @@ const Settings = () => {
                         type="text"
                         value={tenant.invoice_header_subtitle || ''}
                         onChange={(e) => setTenant({...tenant, invoice_header_subtitle: e.target.value})}
-                        placeholder="مثال: لحلول الأعمال الذكية والتجارة"
+                        placeholder={isRTL ? "مثال: لحلول الأعمال الذكية والتجارة" : "e.g. Smart business and trade solutions"}
                       />
-                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>سطر وصفي أو شعار يظهر أسفل اسم الشركة في رأس الفاتورة</small>
+                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>{isRTL ? 'سطر وصفي أو شعار يظهر أسفل اسم الشركة في رأس الفاتورة' : 'A descriptive line or slogan shown under the company name in the invoice header'}</small>
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'بادئة الترقيم' : 'Invoice Prefix (بادئة الترقيم)'}</label>
@@ -657,7 +657,7 @@ const Settings = () => {
                       style={{ height: '60px' }}
                       value={tenant.terms || ''}
                       onChange={(e) => setTenant({...tenant, terms: e.target.value})}
-                      placeholder="شروط السداد والدفع، مواعيد الاستحقاق، بيانات الحساب البنكي..."
+                      placeholder={isRTL ? "شروط السداد والدفع، مواعيد الاستحقاق، بيانات الحساب البنكي..." : "Payment terms, due dates, bank account details..."}
                     />
                   </div>
                   <div className="form-group">
@@ -666,7 +666,7 @@ const Settings = () => {
                       style={{ height: '50px' }}
                       value={tenant.invoice_footer || ''}
                       onChange={(e) => setTenant({...tenant, invoice_footer: e.target.value})}
-                      placeholder="شكراً لتعاملكم معنا / Thank you for choosing us!"
+                      placeholder={isRTL ? "شكراً لتعاملكم معنا / Thank you for choosing us!" : "Thank you for choosing us!"}
                     />
                   </div>
                 </div>
@@ -685,9 +685,9 @@ const Settings = () => {
                         type="text"
                         value={tenant.quotation_header_title || ''}
                         onChange={(e) => setTenant({...tenant, quotation_header_title: e.target.value})}
-                        placeholder="عرض أسعار / PRICE QUOTATION"
+                        placeholder={isRTL ? "عرض أسعار / PRICE QUOTATION" : "PRICE QUOTATION"}
                       />
-                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>النص الرئيسي الظاهر أعلى عرض السعر (الافتراضي: عرض أسعار)</small>
+                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>{isRTL ? 'النص الرئيسي الظاهر أعلى عرض السعر (الافتراضي: عرض أسعار)' : 'Main text shown at the top of the quotation (default: Price Quotation)'}</small>
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'العنوان الفرعي للترويسة' : 'Quotation Header Subtitle / Tagline (العنوان الفرعي للترويسة)'}</label>
@@ -695,9 +695,9 @@ const Settings = () => {
                         type="text"
                         value={tenant.quotation_header_subtitle || ''}
                         onChange={(e) => setTenant({...tenant, quotation_header_subtitle: e.target.value})}
-                        placeholder="مثال: عروض أسعار هندسية معتمدة"
+                        placeholder={isRTL ? "مثال: عروض أسعار هندسية معتمدة" : "e.g. Certified engineering quotations"}
                       />
-                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>سطر وصفي يظهر أسفل اسم الشركة في عرض السعر</small>
+                      <small style={{ fontSize: '11px', color: '#94a3b8' }}>{isRTL ? 'سطر وصفي يظهر أسفل اسم الشركة في عرض السعر' : 'A descriptive line shown under the company name in the quotation'}</small>
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'بادئة الترقيم' : 'Quotation Prefix (بادئة الترقيم)'}</label>
@@ -714,7 +714,7 @@ const Settings = () => {
                       style={{ height: '60px' }}
                       value={tenant.quotation_terms || ''}
                       onChange={(e) => setTenant({...tenant, quotation_terms: e.target.value})}
-                      placeholder="الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار..."
+                      placeholder={isRTL ? "الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار..." : "Prices are valid for 15 days from the issue date..."}
                     />
                   </div>
                   <div className="form-group">
@@ -723,14 +723,14 @@ const Settings = () => {
                       style={{ height: '50px' }}
                       value={tenant.quotation_footer || ''}
                       onChange={(e) => setTenant({...tenant, quotation_footer: e.target.value})}
-                      placeholder="نتطلع للتعاون المثمر معكم..."
+                      placeholder={isRTL ? "نتطلع للتعاون المثمر معكم..." : "We look forward to working with you..."}
                     />
                   </div>
                 </div>
               </div>
 
               <button type="submit" className="btn-save" disabled={saving}>
-                <Save size={18} /> {saving ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : (isRTL ? 'حفظ الهوية والعلامة التجارية' : 'Save Branding & Identity')}
+                <Save size={18} /> {saving ? (isRTL ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : 'Saving...') : (isRTL ? 'حفظ الهوية والعلامة التجارية' : 'Save Branding & Identity')}
               </button>
             </form>
           </div>
@@ -957,25 +957,25 @@ const Settings = () => {
             {/* Customer Visibility Mode (per-tenant, admin) — Ali 2026-11-25 */}
             <div className="settings-card">
               <div className="card-header">
-                <h3><ShieldCheck size={16} color="#0ea5e9" /> رؤية العملاء</h3>
+                <h3><ShieldCheck size={16} color="#0ea5e9" />{isRTL ? ' رؤية العملاء' : 'Customer visibility'}</h3>
               </div>
               <div className="card-body">
                 <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '14px', lineHeight: 1.6 }}>
-                  من يقدر يشوف بيانات العملاء في الشركة؟
+                  {isRTL ? 'من يقدر يشوف بيانات العملاء في الشركة؟' : 'Who can see customer data in the company?'}
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', padding: '12px', borderRadius: '8px', border: `1.5px solid ${customerVisibility === 'scoped' ? '#0ea5e9' : '#e2e8f0'}`, background: customerVisibility === 'scoped' ? '#f0f9ff' : 'white' }}>
                     <input type="radio" name="customer_visibility_mode" checked={customerVisibility === 'scoped'} onChange={() => !savingVisibility && saveCustomerVisibility('scoped')} disabled={savingVisibility} style={{ marginTop: '3px' }} />
                     <span>
-                      <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>كل واحد يشوف عملاءه</span>
-                      <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px' }}>الموظف يشوف عملاءه بس، ومدير كل فريق يشوف حاجات التيم بتاعه، والأدمن يشوف الكل. (الوضع الافتراضي)</span>
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>{isRTL ? 'كل واحد يشوف عملاءه' : 'Everyone sees their own customers'}</span>
+                      <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px' }}>{isRTL ? 'الموظف يشوف عملاءه بس، ومدير كل فريق يشوف حاجات التيم بتاعه، والأدمن يشوف الكل. (الوضع الافتراضي)' : 'Each employee sees only their own customers, each team manager sees their team\'s data, and the admin sees everything. (Default)'}</span>
                     </span>
                   </label>
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', padding: '12px', borderRadius: '8px', border: `1.5px solid ${customerVisibility === 'shared' ? '#0ea5e9' : '#e2e8f0'}`, background: customerVisibility === 'shared' ? '#f0f9ff' : 'white' }}>
                     <input type="radio" name="customer_visibility_mode" checked={customerVisibility === 'shared'} onChange={() => !savingVisibility && saveCustomerVisibility('shared')} disabled={savingVisibility} style={{ marginTop: '3px' }} />
                     <span>
-                      <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>كله يشوف العملاء</span>
-                      <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px' }}>كل مستخدمي الشركة يقدروا يشوفوا كل العملاء.</span>
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>{isRTL ? 'كله يشوف العملاء' : 'Everyone sees all customers'}</span>
+                      <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px' }}>{isRTL ? 'كل مستخدمي الشركة يقدروا يشوفوا كل العملاء.' : 'All company users can see all customers.'}</span>
                     </span>
                   </label>
                 </div>
@@ -1050,11 +1050,11 @@ const Settings = () => {
                   <div className="form-grid">
                     <div className="form-group">
                       <label>{isRTL ? 'عنوان رأس عرض السعر' : 'Quotation Header Title (عنوان رأس عرض السعر)'}</label>
-                      <input type="text" value={tenant.quotation_header_title || ''} onChange={(e) => setTenant({...tenant, quotation_header_title: e.target.value})} placeholder="عرض أسعار / PRICE QUOTATION" />
+                      <input type="text" value={tenant.quotation_header_title || ''} onChange={(e) => setTenant({...tenant, quotation_header_title: e.target.value})} placeholder={isRTL ? "عرض أسعار / PRICE QUOTATION" : "PRICE QUOTATION"} />
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'العنوان الفرعي للترويسة' : 'Quotation Header Subtitle (العنوان الفرعي للترويسة)'}</label>
-                      <input type="text" value={tenant.quotation_header_subtitle || ''} onChange={(e) => setTenant({...tenant, quotation_header_subtitle: e.target.value})} placeholder="مثال: عروض أسعار وتوريدات معتمدة" />
+                      <input type="text" value={tenant.quotation_header_subtitle || ''} onChange={(e) => setTenant({...tenant, quotation_header_subtitle: e.target.value})} placeholder={isRTL ? "مثال: عروض أسعار وتوريدات معتمدة" : "e.g. Certified quotations and supplies"} />
                     </div>
                     <div className="form-group">
                       <label>{isRTL ? 'بادئة رقم عرض السعر' : 'Quotation Number Prefix'}</label>
@@ -1072,7 +1072,7 @@ const Settings = () => {
                     </div>
                     <div className="form-group full">
                       <label>{isRTL ? 'شروط وأحكام عرض السعر' : 'Quotation Terms & Conditions'}</label>
-                      <textarea style={{ height: '80px' }} value={tenant.quotation_terms || ''} onChange={(e) => setTenant({...tenant, quotation_terms: e.target.value})} placeholder={isRTL ? 'الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار...' : "Prices valid for 15 days from issue date..."} />
+                      <textarea style={{ height: '80px' }} value={tenant.quotation_terms || ''} onChange={(e) => setTenant({...tenant, quotation_terms: e.target.value})} placeholder={isRTL ? (isRTL ? 'الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار...' : 'Prices are valid for 15 days from the issue date...') : "Prices valid for 15 days from issue date..."} />
                     </div>
                     <div className="form-group full">
                       <label>{isRTL ? 'ملاحظة أسفل عرض السعر' : 'Quotation Footer Note'}</label>
@@ -1095,16 +1095,16 @@ const Settings = () => {
           {user?.role === 'admin' && (
           <div className="settings-card" style={{ maxWidth: '800px', margin: '0 auto 24px' }} data-testid="costing-method-card">
             <div className="card-header">
-              <h3><Receipt size={16} color="#a855f7" /> طريقة حساب تكلفة البضاعة المباعة</h3>
+              <h3><Receipt size={16} color="#a855f7" />{isRTL ? ' طريقة حساب تكلفة البضاعة المباعة' : 'Cost of goods sold method'}</h3>
             </div>
             <div className="card-body">
               <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '14px', lineHeight: 1.6 }}>
-                بتحدد إزاي النظام يحسب تكلفة الصنف وقت البيع لو اشتريته بأكتر من سعر. التغيير بيسري على المبيعات الجديدة بس، والمبيعات القديمة بتفضل بتكلفتها المسجلة.
+                {isRTL ? 'بتحدد إزاي النظام يحسب تكلفة الصنف وقت البيع لو اشتريته بأكتر من سعر. التغيير بيسري على المبيعات الجديدة بس، والمبيعات القديمة بتفضل بتكلفتها المسجلة.' : 'Sets how the system calculates an item\'s cost at the time of sale when you bought it at more than one price. The change applies to new sales only. Old sales keep their recorded cost.'}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {[
-                  { v: 'average', t: 'متوسط التكلفة المرجح (الافتراضي)', d: 'كل شراء بسعر جديد بيعيد حساب متوسط تكلفة القطعة على اللي في المخزن.' },
-                  { v: 'fifo', t: 'الوارد أولاً يصرف أولاً (FIFO)', d: 'البيع بيتحسب بتكلفة أقدم دفعة لسه موجودة في المخزن.' },
+                  { v: 'average', t: (isRTL ? 'متوسط التكلفة المرجح (الافتراضي)' : 'Weighted average cost (default)'), d: (isRTL ? 'كل شراء بسعر جديد بيعيد حساب متوسط تكلفة القطعة على اللي في المخزن.' : 'Each purchase at a new price recalculates the average unit cost of the stock on hand.') },
+                  { v: 'fifo', t: (isRTL ? 'الوارد أولاً يصرف أولاً (FIFO)' : 'First in, first out (FIFO)'), d: (isRTL ? 'البيع بيتحسب بتكلفة أقدم دفعة لسه موجودة في المخزن.' : 'A sale is costed at the oldest batch still in stock.') },
                 ].map(o => (
                   <label key={o.v} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', padding: '12px', borderRadius: '8px', border: `1.5px solid ${costingMethod === o.v ? '#a855f7' : '#e2e8f0'}`, background: costingMethod === o.v ? '#faf5ff' : 'white' }}>
                     <input type="radio" name="costing_method" checked={costingMethod === o.v} onChange={() => !savingCosting && costingMethod !== o.v && saveCostingMethod(o.v)} disabled={savingCosting} style={{ marginTop: '3px' }} />
@@ -1121,15 +1121,15 @@ const Settings = () => {
           {user?.role === 'admin' && (
           <div className="settings-card" style={{ maxWidth: '800px', margin: '0 auto 24px' }} data-testid="negative-stock-card">
             <div className="card-header">
-              <h3><Layers size={16} color="#0ea5e9" /> البيع بالسالب (السماح بالبيع بدون رصيد مخزون)</h3>
+              <h3><Layers size={16} color="#0ea5e9" />{isRTL ? ' البيع بالسالب (السماح بالبيع بدون رصيد مخزون)' : 'Negative-stock selling (allow selling without stock balance)'}</h3>
             </div>
             <div className="card-body">
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={allowNegStock} disabled={savingNegStock} onChange={(e) => saveNegStock(e.target.checked)} style={{ marginTop: '3px' }} data-testid="negative-stock-toggle" />
                 <span>
-                  <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>السماح ببيع كمية أكبر من رصيد المخزون</span>
+                  <span style={{ display: 'block', fontWeight: 700, fontSize: '13px', color: '#1e293b' }}>{isRTL ? 'السماح ببيع كمية أكبر من رصيد المخزون' : 'Allow selling more than the stock balance'}</span>
                   <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '2px', lineHeight: 1.6 }}>
-                    لو الإعداد مقفول (الافتراضي)، النظام بيرفض أي فاتورة بتخلي رصيد الصنف يبقى بالسالب.
+                    {isRTL ? 'لو الإعداد مقفول (الافتراضي)، النظام بيرفض أي فاتورة بتخلي رصيد الصنف يبقى بالسالب.' : 'When this setting is off (default), the system rejects any invoice that would take an item\'s balance below zero.'}
                   </span>
                 </span>
               </label>
@@ -1145,11 +1145,11 @@ const Settings = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label>{isRTL ? 'عنوان رأس الفاتورة' : 'Invoice Header Title (عنوان رأس الفاتورة)'}</label>
-                    <input type="text" value={tenant.invoice_header_title || ''} onChange={(e) => setTenant({...tenant, invoice_header_title: e.target.value})} placeholder="فاتورة ضريبية / TAX INVOICE" />
+                    <input type="text" value={tenant.invoice_header_title || ''} onChange={(e) => setTenant({...tenant, invoice_header_title: e.target.value})} placeholder={isRTL ? "فاتورة ضريبية / TAX INVOICE" : "TAX INVOICE"} />
                   </div>
                   <div className="form-group">
                     <label>{isRTL ? 'العنوان الفرعي للترويسة' : 'Invoice Header Subtitle (العنوان الفرعي للترويسة)'}</label>
-                    <input type="text" value={tenant.invoice_header_subtitle || ''} onChange={(e) => setTenant({...tenant, invoice_header_subtitle: e.target.value})} placeholder="مثال: لحلول الأعمال والتجارة الذكية" />
+                    <input type="text" value={tenant.invoice_header_subtitle || ''} onChange={(e) => setTenant({...tenant, invoice_header_subtitle: e.target.value})} placeholder={isRTL ? "مثال: لحلول الأعمال والتجارة الذكية" : "e.g. Smart business and trade solutions"} />
                   </div>
                   <div className="form-group">
                     <label>{isRTL ? 'بادئة رقم الفاتورة' : 'Invoice Number Prefix'}</label>
@@ -1172,7 +1172,7 @@ const Settings = () => {
             </div>
 
             <button type="submit" className="btn-save" style={{ background: '#10b981' }} disabled={saving}>
-              <Save size={18} /> {saving ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : (isRTL ? 'حفظ إعدادات المالية والفوترة' : 'Save Finance & Billing Defaults')}
+              <Save size={18} /> {saving ? (isRTL ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : 'Saving...') : (isRTL ? 'حفظ إعدادات المالية والفوترة' : 'Save Finance & Billing Defaults')}
             </button>
           </form>
         </div>
@@ -1221,14 +1221,14 @@ const Settings = () => {
             {/* Card 1: Per-Tenant WhatsApp & System Notification Rules */}
             <div className="settings-card">
               <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <h3><Zap size={16} color="#16a34a" /> قواعد إشعارات واتساب والنظام (WhatsApp & Notification Rules)</h3>
+                <h3><Zap size={16} color="#16a34a" />{isRTL ? ' قواعد إشعارات واتساب والنظام (WhatsApp & Notification Rules)' : 'WhatsApp & Notification Rules'}</h3>
                 <span style={{ fontSize: '12px', color: '#15803d', background: '#dcfce7', padding: '4px 10px', borderRadius: '20px', fontWeight: 600 }}>
-                  Cloud API v21.0 — مستويات تحكم لكل شركة
+                  {isRTL ? 'Cloud API v21.0 — مستويات تحكم لكل شركة' : 'Cloud API v21.0 — per-company controls'}
                 </span>
               </div>
               <div className="card-body">
                 <p style={{ fontSize: '13px', color: '#475569', marginTop: 0, marginBottom: '16px', lineHeight: 1.6 }}>
-                  تحكم في تفعيل أو إيقاف رسائل واتساب التلقائية للموظفين وإرسال الفواتير للعملاء. إيقاف أي قاعدة هنا يمنع إرسال رسائل واتساب فقط مع استمرار الإشعارات الداخلية (In-App) للموظفين بشكل طبيعي.
+                  {isRTL ? 'تحكم في تفعيل أو إيقاف رسائل واتساب التلقائية للموظفين وإرسال الفواتير للعملاء. إيقاف أي قاعدة هنا يمنع إرسال رسائل واتساب فقط مع استمرار الإشعارات الداخلية (In-App) للموظفين بشكل طبيعي.' : 'Turn automatic WhatsApp messages to employees and invoice delivery to customers on or off. Turning off a rule here only stops the WhatsApp messages. In-app notifications for employees continue as normal.'}
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1262,7 +1262,7 @@ const Settings = () => {
                               background: rule.recipient_type === 'customer' ? '#dbeafe' : '#f3e8ff',
                               color: rule.recipient_type === 'customer' ? '#1d4ed8' : '#7e22ce'
                             }}>
-                              {rule.recipient_type === 'customer' ? 'عميل (Customer)' : 'موظف (Employee)'}
+                              {rule.recipient_type === 'customer' ? (isRTL ? 'عميل (Customer)' : 'Customer') : (isRTL ? 'موظف (Employee)' : 'Employee')}
                             </span>
                           </div>
                           <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginTop: '4px' }}>
@@ -1272,7 +1272,7 @@ const Settings = () => {
 
                         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', userSelect: 'none' }}>
                           <span style={{ fontSize: '12px', fontWeight: 700, color: rule.is_enabled ? '#16a34a' : '#dc2626' }}>
-                            {rule.is_enabled ? 'مفعّل' : 'متوقف'}
+                            {rule.is_enabled ? (isRTL ? 'مفعّل' : 'Enabled') : (isRTL ? 'متوقف' : 'Stopped')}
                           </span>
                           <input
                             type="checkbox"
@@ -1286,11 +1286,11 @@ const Settings = () => {
                       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
                         <div style={{ flex: 1, minWidth: '200px' }}>
                           <label style={{ fontSize: '11px', color: '#64748b', display: 'block', marginBottom: '4px' }}>
-                            اسم قالب Meta المعتمد (اختياري — اتركه فارغاً للنص المباشر أو الافتراضي)
+                            {isRTL ? 'اسم قالب Meta المعتمد (اختياري — اتركه فارغاً للنص المباشر أو الافتراضي)' : 'Approved Meta template name (optional, leave empty for direct or default text)'}
                           </label>
                           <input
                             type="text"
-                            placeholder="مثال: lead_assigned_alert"
+                            placeholder={isRTL ? "مثال: lead_assigned_alert" : "e.g. lead_assigned_alert"}
                             value={rule.template_name || ''}
                             onChange={(e) => handleRuleFieldChange(rule.event_name, 'template_name', e.target.value)}
                             style={{ width: '100%', padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff' }}
@@ -1298,14 +1298,14 @@ const Settings = () => {
                         </div>
                         <div style={{ width: '130px' }}>
                           <label style={{ fontSize: '11px', color: '#64748b', display: 'block', marginBottom: '4px' }}>
-                            لغة القالب
+                            {isRTL ? 'لغة القالب' : 'Template language'}
                           </label>
                           <select
                             value={rule.template_language || 'ar'}
                             onChange={(e) => handleRuleFieldChange(rule.event_name, 'template_language', e.target.value)}
                             style={{ width: '100%', padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff' }}
                           >
-                            <option value="ar">العربية (ar)</option>
+                            <option value="ar">{isRTL ? 'العربية (ar)' : 'Arabic (ar)'}</option>
                             <option value="en">English (en)</option>
                           </select>
                         </div>
@@ -1322,7 +1322,7 @@ const Settings = () => {
                     className="btn-save"
                     style={{ background: '#16a34a', opacity: savingRules ? 0.7 : 1 }}
                   >
-                    <Save size={16} /> {savingRules ? 'جاري الحفظ...' : 'حفظ قواعد الإشعارات'}
+                    <Save size={16} /> {savingRules ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : (isRTL ? 'حفظ قواعد الإشعارات' : 'Save notification rules')}
                   </button>
                 </div>
               </div>
@@ -1331,7 +1331,7 @@ const Settings = () => {
             {/* Card 2: WhatsApp Delivery Audit Logs */}
             <div className="settings-card">
               <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <h3><Activity size={16} color="#0284c7" /> سجل إرسال وتسليم رسائل واتساب (Delivery Audit Logs)</h3>
+                <h3><Activity size={16} color="#0284c7" />{isRTL ? ' سجل إرسال وتسليم رسائل واتساب (Delivery Audit Logs)' : 'WhatsApp Delivery Audit Logs'}</h3>
                 <button
                   type="button"
                   onClick={() => fetchDeliveryLogs(logFilterEvent, logFilterStatus)}
@@ -1345,34 +1345,34 @@ const Settings = () => {
                     cursor: 'pointer'
                   }}
                 >
-                  {loadingLogs ? 'جاري التحديث...' : '🔄 تحديث السجل'}
+                  {loadingLogs ? (isRTL ? 'جاري التحديث...' : 'Refreshing...') : (isRTL ? '🔄 تحديث السجل' : '🔄 Refresh log')}
                 </button>
               </div>
               <div className="card-body">
                 {/* Summary KPIs */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 110px), 1fr))', gap: '10px', marginBottom: '16px' }}>
                   <div style={{ padding: '10px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>الإجمالي</div>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>{isRTL ? 'الإجمالي' : 'Total'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>{deliverySummary.total || 0}</div>
                   </div>
                   <div style={{ padding: '10px', background: '#fefce8', borderRadius: '8px', border: '1px solid #fde047', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#854d0e' }}>في الطابور (Queued)</div>
+                    <div style={{ fontSize: '11px', color: '#854d0e' }}>{isRTL ? 'في الطابور (Queued)' : 'Queued'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#854d0e' }}>{deliverySummary.queued || 0}</div>
                   </div>
                   <div style={{ padding: '10px', background: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#1e40af' }}>تم الإرسال (Sent)</div>
+                    <div style={{ fontSize: '11px', color: '#1e40af' }}>{isRTL ? 'تم الإرسال (Sent)' : 'Sent'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#1e40af' }}>{deliverySummary.sent || 0}</div>
                   </div>
                   <div style={{ padding: '10px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#166534' }}>تم التسليم (Delivered)</div>
+                    <div style={{ fontSize: '11px', color: '#166534' }}>{isRTL ? 'تم التسليم (Delivered)' : 'Delivered'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#166534' }}>{deliverySummary.delivered || 0}</div>
                   </div>
                   <div style={{ padding: '10px', background: '#ecfeff', borderRadius: '8px', border: '1px solid #a5f3fc', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#155e75' }}>مقروءة (Read)</div>
+                    <div style={{ fontSize: '11px', color: '#155e75' }}>{isRTL ? 'مقروءة (Read)' : 'Read'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#155e75' }}>{deliverySummary.read || 0}</div>
                   </div>
                   <div style={{ padding: '10px', background: '#fef2f2', borderRadius: '8px', border: '1px solid #fecaca', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#991b1b' }}>فشل (Failed)</div>
+                    <div style={{ fontSize: '11px', color: '#991b1b' }}>{isRTL ? 'فشل (Failed)' : 'Failed'}</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#991b1b' }}>{deliverySummary.failed || 0}</div>
                   </div>
                 </div>
@@ -1387,12 +1387,12 @@ const Settings = () => {
                     }}
                     style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff' }}
                   >
-                    <option value="">كل الأحداث (All Events)</option>
-                    <option value="lead.assigned">إسناد عميل محتمل (lead.assigned)</option>
-                    <option value="task.assigned">تعيين مهمة (task.assigned)</option>
-                    <option value="task.overdue">تأخر مهمة (task.overdue)</option>
-                    <option value="activity.reminder">تذكير متابعة (activity.reminder)</option>
-                    <option value="invoice.delivery">إرسال فاتورة (invoice.delivery)</option>
+                    <option value="">{isRTL ? 'كل الأحداث (All Events)' : 'All Events'}</option>
+                    <option value="lead.assigned">{isRTL ? 'إسناد عميل محتمل (lead.assigned)' : 'Lead assigned (lead.assigned)'}</option>
+                    <option value="task.assigned">{isRTL ? 'تعيين مهمة (task.assigned)' : 'Task assigned (task.assigned)'}</option>
+                    <option value="task.overdue">{isRTL ? 'تأخر مهمة (task.overdue)' : 'Task overdue (task.overdue)'}</option>
+                    <option value="activity.reminder">{isRTL ? 'تذكير متابعة (activity.reminder)' : 'Follow-up reminder (activity.reminder)'}</option>
+                    <option value="invoice.delivery">{isRTL ? 'إرسال فاتورة (invoice.delivery)' : 'Invoice sent (invoice.delivery)'}</option>
                   </select>
 
                   <select
@@ -1403,30 +1403,30 @@ const Settings = () => {
                     }}
                     style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff' }}
                   >
-                    <option value="">كل الحالات (All Statuses)</option>
-                    <option value="queued">في الطابور (queued)</option>
-                    <option value="sent">تم الإرسال (sent)</option>
-                    <option value="delivered">تم التسليم (delivered)</option>
-                    <option value="read">مقروءة (read)</option>
-                    <option value="failed">فشل (failed)</option>
+                    <option value="">{isRTL ? 'كل الحالات (All Statuses)' : 'All Statuses'}</option>
+                    <option value="queued">{isRTL ? 'في الطابور (queued)' : 'Queued (queued)'}</option>
+                    <option value="sent">{isRTL ? 'تم الإرسال (sent)' : 'Sent (sent)'}</option>
+                    <option value="delivered">{isRTL ? 'تم التسليم (delivered)' : 'Delivered (delivered)'}</option>
+                    <option value="read">{isRTL ? 'مقروءة (read)' : 'Read (read)'}</option>
+                    <option value="failed">{isRTL ? 'فشل (failed)' : 'Failed (failed)'}</option>
                   </select>
                 </div>
 
                 {/* Logs Table */}
                 {deliveryLogs.length === 0 ? (
                   <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', background: '#f8fafc', borderRadius: '8px', fontSize: '13px' }}>
-                    لا توجد سجلات إشعارات مطابقة للفلتر الحالي.
+                    {isRTL ? 'لا توجد سجلات إشعارات مطابقة للفلتر الحالي.' : 'No notification logs match the current filter.'}
                   </div>
                 ) : (
                   <div style={{ overflowX: 'auto' }}>
                     <div className="responsive-table-region" role="region" tabIndex={0}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                       <thead>
                         <tr style={{ background: '#f1f5f9', color: '#334155', textAlign: 'right' }}>
-                          <th style={{ padding: '10px' }}>الحدث</th>
-                          <th style={{ padding: '10px' }}>المستلم</th>
-                          <th style={{ padding: '10px' }}>الحالة</th>
-                          <th style={{ padding: '10px' }}>معرّف Meta (wamid) / الخطأ</th>
-                          <th style={{ padding: '10px' }}>التوقيت</th>
+                          <th style={{ padding: '10px' }}>{isRTL ? 'الحدث' : 'Event'}</th>
+                          <th style={{ padding: '10px' }}>{isRTL ? 'المستلم' : 'Recipient'}</th>
+                          <th style={{ padding: '10px' }}>{isRTL ? 'الحالة' : 'Status'}</th>
+                          <th style={{ padding: '10px' }}>{isRTL ? 'معرّف Meta (wamid) / الخطأ' : 'Meta ID (wamid) / Error'}</th>
+                          <th style={{ padding: '10px' }}>{isRTL ? 'التوقيت' : 'Time'}</th>
                         </tr>
                       </thead>
                       <tbody>

@@ -55,7 +55,11 @@
     "selectFileFirst": "Please select a file",
     "uploadSuccess": "File uploaded successfully",
     "retry": "Retry",
-    "currency": "EGP"
+    "currency": "EGP",
+    "required": "Required",
+    "clear": "Clear selection",
+    "confirm": "Confirm",
+    "sending": "Sending..."
   },
   "header": {
     "searchPlaceholder": "Search for customers, deals...",
@@ -70,6 +74,86 @@
     "toggleTheme": "Toggle Dark/Light Mode",
     "currentLanguage": "English",
     "switchTo": "العربية"
+  },
+  "rentals": {
+    "loadFailed": "Failed to load rentals",
+    "actionFailed": "Action failed",
+    "stateOccupied": "Occupied",
+    "stateVacant": "Vacancy confirmed",
+    "stateCancelled": "Cancelled",
+    "colUnit": "Unit",
+    "colDeal": "Deal",
+    "colEnds": "Rental ends",
+    "colLead": "Alert days before",
+    "colAlert": "Alert at (9:00 AM Cairo time)",
+    "colSent": "Alerts sent",
+    "colState": "Status",
+    "edit": "Edit dates",
+    "confirmVacancyQ": "Confirm the unit is vacant? This does not change the unit status.",
+    "confirmVacancy": "Confirm vacancy",
+    "vacancyOk": "Vacancy confirmed",
+    "cancelQ": "Cancel this rental alert?",
+    "cancel": "Cancel",
+    "cancelled": "Cancelled",
+    "title": "Rentals",
+    "subtitle": "Internal alerts before a rental ends",
+    "empty": "No rentals yet",
+    "saved": "Saved",
+    "save": "Save"
+  },
+  "unitPricing": {
+    "from": "From",
+    "to": "To",
+    "price": "Price",
+    "deactivated": "Marketing stopped",
+    "other": "Other",
+    "soldElsewhere": "Sold outside the company",
+    "activated": "Reactivated",
+    "title": "Price and marketing status",
+    "active": "Active",
+    "inactive": "Inactive (not available for sale here)",
+    "newPrice": "New price",
+    "priceSaved": "Price updated",
+    "savePrice": "Update price",
+    "deactivate": "Stop marketing",
+    "activate": "Reactivate",
+    "note": "Note (required when Other is selected)",
+    "confirm": "Confirm",
+    "historyNote": "History starts from the day this feature launched.",
+    "noHistory": "No changes recorded yet",
+    "inactiveShort": "Inactive",
+    "lifecycle": "Unit status",
+    "notMarketed": "Not available for sale here"
+  },
+  "priceChanges": {
+    "from": "From",
+    "to": "To",
+    "rent": "Rent",
+    "sale": "Sale",
+    "title": "Unit price changes",
+    "note": "Within the selected period. Sale and rent are tracked separately. History starts from the day this feature launched.",
+    "error": "Failed to load price changes",
+    "none": "No price changes in this period",
+    "rentBasis": "Rent prices do not record a period (monthly or yearly). Each change compares the unit only with itself. Do not compare rent amounts between units or with sale prices."
+  },
+  "dealActivity": {
+    "title": "Sales rep activity on deals",
+    "subtitle": "Number of activities each rep logged manually (calls, WhatsApp, and so on). Automatic entries are not counted.",
+    "from": "From",
+    "to": "To",
+    "salesperson": "Sales rep",
+    "total": "Total",
+    "empty": "No activity recorded in this period",
+    "badRange": "Choose a valid period",
+    "error": "Failed to load the report",
+    "called": "Calls",
+    "whatsapp": "WhatsApp",
+    "meeting": "Meetings",
+    "email": "Emails",
+    "visited": "Visits",
+    "followUp": "Follow-ups",
+    "note": "Notes",
+    "task": "Tasks"
   },
   "sidebar": {
     "dashboard": "Dashboard",
@@ -304,7 +388,8 @@
       "negotiation": "Negotiation",
       "proposal": "Proposal",
       "closedWon": "Closed Won",
-      "closedLost": "Closed Lost"
+      "closedLost": "Closed Lost",
+      "discovery": "Discovery"
     },
     "priorities": {
       "low": "Low",
@@ -320,7 +405,8 @@
       "paid": "Paid",
       "unpaid": "Unpaid",
       "approved": "Approved"
-    }
+    },
+    "inactiveUnits": "Inactive"
   },
   "customers": {
     "emailInvalid": "Enter a valid email address, or leave it blank",
@@ -807,7 +893,13 @@
       "by": "by",
       "pendingSaved": "The price is lower than the unit price, so it was sent to the manager for approval. The deal price did not change.",
       "notePlaceholder": "Optional note for the decision"
-    }
+    },
+    "assignedTeam": "Team",
+    "noTeamOption": "-- No team (individual owner) --",
+    "teamEmployeeOptional": "Employee (optional)",
+    "wholeTeamOption": "-- Whole team --",
+    "wholeTeam": "Whole team",
+    "moveToStage": "Move to stage"
   },
   "finance": {
     "title": "Finance",
@@ -964,7 +1056,10 @@
       "paymentPurposePlaceholder": "e.g. Supplier payment for invoice #...",
       "expenseTitle": "Expense Title",
       "expensePlaceholder": "e.g. Electricity bill, server hosting, office rent...",
-      "expenseCategory": "Expense Category"
+      "expenseCategory": "Expense Category",
+      "typeService": "Service",
+      "typeNonInventory": "Non-inventory",
+      "typeInventory": "Inventory"
     },
     "invoicePreview": {
       "backToLedger": "Back to Ledger",
@@ -2075,7 +2170,8 @@
         "targetOverview": "Target & Achievement",
         "deals": "Deals Pipeline",
         "commissionsLedger": "Commissions Ledger",
-        "monthlySettlements": "Monthly Settlements"
+        "monthlySettlements": "Monthly Settlements",
+        "targets": "Targets"
       },
       "dealsPipeline": "Deals & Pipeline Stages",
       "noDeals": "No deals assigned to this salesman",
@@ -2576,7 +2672,11 @@
       "statusInspection": "Inspection",
       "statusReadyForDelivery": "Ready for Delivery",
       "statusHandedOver": "Handed Over",
-      "statusCancelled": "Cancelled"
+      "statusCancelled": "Cancelled",
+      "rentalTitle": "Rental unit handover: end date and alert",
+      "rentalHelp": "An internal alert reaches the team manager and the employee responsible for the unit (or the whole team) at 9:00 AM Cairo time, the set number of days before the rental ends.",
+      "rentalEndDate": "Rental end date",
+      "rentalLeadDays": "Alert days before end"
     },
     "unitsRegistry": {
       "title": "Property Registry",
@@ -2835,7 +2935,10 @@
       "toastPfPublishSuccess": "Submitted to Property Finder successfully!",
       "toastPfPublishError": "Publishing failed",
       "toastPfUnpublishSuccess": "Unpublished from Property Finder.",
-      "toastPfUnpublishError": "Unpublishing failed"
+      "toastPfUnpublishError": "Unpublishing failed",
+      "lblTransactionType": "Listing type",
+      "optSale": "For sale",
+      "optRent": "For rent"
     }
   },
   "hr": {
@@ -2880,7 +2983,14 @@
       "toastCheckInSuccess": "Checked in successfully!",
       "toastCheckInError": "Failed to check in",
       "toastCheckOutSuccess": "Checked out successfully!",
-      "toastCheckOutError": "Failed to check out"
+      "toastCheckOutError": "Failed to check out",
+      "statuses": {
+        "present": "Present",
+        "late": "Late",
+        "absent": "Absent"
+      },
+      "mobileRequired": "Check in and out from your mobile phone.",
+      "locationRequired": "You need to allow location access."
     },
     "attendanceAdmin": {
       "title": "HR Central Terminal",
@@ -2900,7 +3010,16 @@
       "colHrsLogged": "Hrs Logged",
       "colSourceIP": "Source IP",
       "colAction": "Action",
-      "toastLoadError": "Failed to load HR attendance summary."
+      "toastLoadError": "Failed to load HR attendance summary.",
+      "fetchError": "Failed to load the attendance summary.",
+      "timeline": "Timeline",
+      "activeSignInsToday": "Present now today",
+      "completedShifts": "Completed shifts",
+      "lateArrivals": "Late arrivals",
+      "totalWorkHours": "Total work hours",
+      "colSourceIp": "IP address",
+      "loadingTerminal": "Loading attendance data...",
+      "sessionActive": "Session active"
     },
     "myRequests": {
       "title": "My Leaves & Requests",
@@ -2934,7 +3053,22 @@
       "toastLoadError": "Failed to load leave history.",
       "toastDateError": "End date must be after start date!",
       "toastSubmitSuccess": "Leave request submitted. Awaiting manager approval.",
-      "toastSubmitError": "Failed to submit leave request."
+      "toastSubmitError": "Failed to submit leave request.",
+      "statuses": {
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "pending": "Pending approval"
+      },
+      "types": {
+        "annual": "Annual leave (paid)",
+        "sick": "Sick leave",
+        "unpaid": "Unpaid personal leave"
+      },
+      "fetchError": "Failed to load leave history.",
+      "endDateBeforeStartDate": "End date must be after the start date!",
+      "submitSuccess": "Leave request submitted. Waiting for manager approval.",
+      "submitFailed": "Failed to submit the leave request.",
+      "noRecords": "No leave history."
     },
     "approvalCenter": {
       "title": "Approval Center",
@@ -2959,7 +3093,9 @@
       "confirmAction": "Are you sure you want to mark this request as {{status}}?",
       "toastLoadError": "Failed to load leave requests.",
       "toastActionSuccess": "Request {{status}} successfully.",
-      "toastActionError": "Failed to {{status}} request."
+      "toastActionError": "Failed to {{status}} request.",
+      "fetchError": "Failed to load leave requests.",
+      "noRecords": "No requests in this branch."
     },
     "attendanceDevices": {
       "tabRegisteredDevices": "Registered Devices ({{count}})",
@@ -3016,7 +3152,36 @@
       "toastBadgeUpdated": "Badge number updated successfully",
       "toastBadgeUpdateError": "Failed to update badge number",
       "fieldIpAddress": "Local IP Address (Optional)",
-      "placeholderSerialNumber": "e.g. ABC123456 (or leave empty for auto-linking)"
+      "placeholderSerialNumber": "e.g. ABC123456 (or leave empty for auto-linking)",
+      "fetchDevicesError": "Failed to load fingerprint devices",
+      "fetchBadgesError": "Failed to load employee badge numbers",
+      "nameRequired": "Device name is required",
+      "deviceUpdatedSuccess": "Device updated",
+      "deviceAddedSuccess": "Device added",
+      "deviceSaveFailed": "Failed to save the device",
+      "deviceDeletedSuccess": "Device deleted",
+      "deviceDeleteFailed": "Failed to delete the device",
+      "badgeUpdatedSuccess": "Employee badge number updated",
+      "badgeUpdateFailed": "Failed to update the badge number",
+      "addNewDevice": "Add new device",
+      "setupInstructionsTitle": "Steps to connect a ZKTeco device (ADMS):",
+      "setupInstructionsText": "On the device: Menu, then Comm, then Cloud Server Settings. Choose Server Mode: ADMS, enter the app domain, and set the port to 443 (HTTPS). The device will send attendance logs automatically.",
+      "tabEmployeeBadges": "Employee badge numbers",
+      "noDevicesConfigured": "No fingerprint devices added",
+      "noDevicesDesc": "Devices register themselves when they first connect, or you can add them manually",
+      "headquarters": "Headquarters",
+      "serialNumber": "Serial number:",
+      "autoLinked": "Linked automatically",
+      "ipAddress": "IP address:",
+      "totalPushes": "Total pushes:",
+      "neverConnected": "Never connected",
+      "noEmployeesInBranch": "No employees in this branch",
+      "colDepartment": "Department",
+      "colBadgeNumber": "Badge number (user code on the device)",
+      "badgePlaceholder": "e.g. 001",
+      "unassigned": "Unassigned",
+      "setBadgeCode": "Set badge code",
+      "placeholderIpAddress": "e.g. 192.168.1.201"
     },
     "shifts": {
       "tabConfiguredShifts": "Configured Shifts ({{count}})",
@@ -3144,7 +3309,24 @@
       "toastSaved": "Activity definition saved successfully",
       "toastSaveError": "Error saving activity",
       "toastDeleted": "Activity deleted successfully",
-      "toastDeleteError": "Failed to delete activity"
+      "toastDeleteError": "Failed to delete activity",
+      "fetchError": "Failed to load activity definitions",
+      "nameRequired": "Activity name is required",
+      "updateSuccess": "Activity definition updated",
+      "addSuccess": "Activity definition added",
+      "saveFailed": "Error while saving the activity",
+      "deleteSuccess": "Activity deleted",
+      "deleteFailed": "Failed to delete the activity",
+      "addActivityBtn": "Add new activity",
+      "noActivitiesDesc": "Click \"Add new activity\" to create the company's first activity definition",
+      "colActivityName": "Activity name",
+      "colPostingBoundaries": "Posting limits (start / end)",
+      "colMinMaxRange": "Minimum and maximum",
+      "unitHoursBadge": "⏱️ Hours",
+      "unitDaysBadge": "📅 Days",
+      "statusInactive": "Inactive",
+      "placeholderStartPost": "Negative = days before",
+      "placeholderEndPost": "Positive = days after"
     },
     "activityBalance": {
       "phoneSelectEmployee": "-- Select employee --",
@@ -3186,7 +3368,22 @@
       "toastSaved": "Activity balance saved successfully",
       "toastSaveError": "Failed to save balance record",
       "toastDeleted": "Balance record deleted successfully",
-      "toastDeleteError": "Failed to delete balance record"
+      "toastDeleteError": "Failed to delete balance record",
+      "fetchError": "Failed to load activity balances",
+      "employeeAndTypeRequired": "Select an employee and an activity type",
+      "updateSuccess": "Activity balance updated",
+      "assignSuccess": "Activity balance assigned",
+      "saveFailed": "Failed to save the balance",
+      "deleteSuccess": "Balance deleted",
+      "deleteFailed": "Failed to delete the balance",
+      "unitHours": "Hours",
+      "unitDays": "Days",
+      "filterLabel": "Filter:",
+      "allEmployees": "All employees",
+      "allActivities": "All activities",
+      "noBalancesAllocated": "No specialized activity balances for this period",
+      "noBalancesDesc": "Choose another period or assign new balances to employees",
+      "colActivityType": "Activity type"
     },
     "myActivityBalance": {
       "title": "My Activity Balance",
@@ -3204,7 +3401,8 @@
       "colNotes": "Notes",
       "loading": "Loading…",
       "noBalances": "No balances assigned for this period.",
-      "toastLoadError": "Failed to load your activity balances."
+      "toastLoadError": "Failed to load your activity balances.",
+      "fetchError": "Failed to load your activity balances."
     },
     "payrollEngine": {
       "payoutButton": "Pay Out Salaries",
@@ -3329,7 +3527,25 @@
       "itemNet": "Net Salary Paid",
       "noticeLocked": "This payroll has been verified, finalized, and locked by Human Resources.",
       "noticeDraft": "This payroll is currently undergoing calculation and draft audit by Human Resources.",
-      "toastLoadError": "Failed to load your payroll slips."
+      "toastLoadError": "Failed to load your payroll slips.",
+      "fetchError": "Failed to load your payroll slips.",
+      "latestNetSalary": "Latest net salary",
+      "basePackage": "Base salary",
+      "registeredBaseContract": "As per the registered contract",
+      "loggedWorkHours": "Logged work hours",
+      "hoursSuffix": "hrs",
+      "calculatedFromTimesheet": "Calculated from the attendance record",
+      "colCycle": "Period",
+      "colNetPackage": "Net salary",
+      "colDetails": "Details",
+      "noPayrollData": "No payroll data",
+      "noPayrollDesc": "Your payroll slips will appear here once HR calculates them.",
+      "statusFinalized": "Approved",
+      "viewBreakdown": "View details",
+      "close": "Close",
+      "salaryPeriod": "Salary period",
+      "baseSalaryLabel": "Base salary",
+      "netSalaryLabel": "Net salary"
     },
     "contactsEmployees": {
       "title": "Employees",
@@ -3470,7 +3686,10 @@
       "employee": "Employee",
       "lblSalary": "Base salary (monthly)",
       "salaryPlaceholder": "e.g. 8000",
-      "salaryHint": "Used by the payroll engine to calculate pay and deductions."
+      "salaryHint": "Used by the payroll engine to calculate pay and deductions.",
+      "departments": {
+        "general": "General"
+      }
     }
   },
   "subNav": {

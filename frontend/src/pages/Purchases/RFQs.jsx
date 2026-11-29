@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import PurchasesSubNav from '../../components/Purchases/PurchasesSubNav';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 const RFQs = () => {
+  const { isRTL } = useLanguage();
   const { user } = useAuth();
   const [rfqs, setRfqs] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -505,7 +507,7 @@ const RFQs = () => {
         }}>
           <AlertCircle size={18} color="#d97706" />
           <div style={{ fontSize: '13px', color: '#92400e', fontWeight: 600 }}>
-            أرشيف تاريخي للقراءة فقط: تم إيقاف إنشاء طلبات عروض الأسعار الجديدة واعتماد مسار أوامر الشراء المباشرة والتحويل من طلبات الشراء المعتمدة.
+            {isRTL ? 'أرشيف تاريخي للقراءة فقط: تم إيقاف إنشاء طلبات عروض الأسعار الجديدة واعتماد مسار أوامر الشراء المباشرة والتحويل من طلبات الشراء المعتمدة.' : 'Read-only historical archive: creating new quotation requests has been stopped. Use direct purchase orders and conversion from approved purchase requests instead.'}
           </div>
         </div>
 

@@ -265,7 +265,7 @@ const CompanySettings = () => {
                     type="text"
                     value={tenant.invoice_header_title || ''}
                     onChange={(e) => setTenant({...tenant, invoice_header_title: e.target.value})}
-                    placeholder="فاتورة ضريبية / TAX INVOICE"
+                    placeholder={isRTL ? "فاتورة ضريبية / TAX INVOICE" : "TAX INVOICE"}
                   />
                 </div>
                 <div className="form-group">
@@ -274,17 +274,17 @@ const CompanySettings = () => {
                     type="text"
                     value={tenant.invoice_header_subtitle || ''}
                     onChange={(e) => setTenant({...tenant, invoice_header_subtitle: e.target.value})}
-                    placeholder="مثال: لحلول الأعمال والتجارة الذكية"
+                    placeholder={isRTL ? "مثال: لحلول الأعمال والتجارة الذكية" : "e.g. Smart business and trade solutions"}
                   />
                 </div>
               </div>
               <div className="form-group" style={{ marginTop: '12px' }}>
                 <label>{t('companySettings.lblInvoiceTerms')}</label>
-                <textarea style={{ height: '70px' }} value={tenant.terms || ''} onChange={(e) => setTenant({...tenant, terms: e.target.value})} placeholder="شروط السداد والدفع، مواعيد الاستحقاق، بيانات الحساب البنكي..." />
+                <textarea style={{ height: '70px' }} value={tenant.terms || ''} onChange={(e) => setTenant({...tenant, terms: e.target.value})} placeholder={isRTL ? "شروط السداد والدفع، مواعيد الاستحقاق، بيانات الحساب البنكي..." : "Payment terms, due dates, bank account details..."} />
               </div>
               <div className="form-group">
                 <label>{t('companySettings.lblInvoiceFooter')}</label>
-                <textarea style={{ height: '50px' }} value={tenant.invoice_footer || ''} onChange={(e) => setTenant({...tenant, invoice_footer: e.target.value})} placeholder="شكراً لتعاملكم معنا / Thank you for choosing us!" />
+                <textarea style={{ height: '50px' }} value={tenant.invoice_footer || ''} onChange={(e) => setTenant({...tenant, invoice_footer: e.target.value})} placeholder={isRTL ? "شكراً لتعاملكم معنا / Thank you for choosing us!" : "Thank you for choosing us!"} />
               </div>
             </div>
           </div>
@@ -302,7 +302,7 @@ const CompanySettings = () => {
                     type="text"
                     value={tenant.quotation_header_title || ''}
                     onChange={(e) => setTenant({...tenant, quotation_header_title: e.target.value})}
-                    placeholder="عرض أسعار / PRICE QUOTATION"
+                    placeholder={isRTL ? "عرض أسعار / PRICE QUOTATION" : "PRICE QUOTATION"}
                   />
                 </div>
                 <div className="form-group">
@@ -311,17 +311,17 @@ const CompanySettings = () => {
                     type="text"
                     value={tenant.quotation_header_subtitle || ''}
                     onChange={(e) => setTenant({...tenant, quotation_header_subtitle: e.target.value})}
-                    placeholder="مثال: عروض أسعار هندسية معتمدة"
+                    placeholder={isRTL ? "مثال: عروض أسعار هندسية معتمدة" : "e.g. Certified engineering quotations"}
                   />
                 </div>
               </div>
               <div className="form-group" style={{ marginTop: '12px' }}>
                 <label>{t('companySettings.lblQuotationTerms')}</label>
-                <textarea style={{ height: '70px' }} value={tenant.quotation_terms || ''} onChange={(e) => setTenant({...tenant, quotation_terms: e.target.value})} placeholder="الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار..." />
+                <textarea style={{ height: '70px' }} value={tenant.quotation_terms || ''} onChange={(e) => setTenant({...tenant, quotation_terms: e.target.value})} placeholder={isRTL ? "الأسعار سارية لمدة 15 يوماً من تاريخ الإصدار..." : "Prices are valid for 15 days from the issue date..."} />
               </div>
               <div className="form-group">
                 <label>{t('companySettings.lblQuotationFooter')}</label>
-                <textarea style={{ height: '50px' }} value={tenant.quotation_footer || ''} onChange={(e) => setTenant({...tenant, quotation_footer: e.target.value})} placeholder="نتطلع للتعاون المثمر معكم..." />
+                <textarea style={{ height: '50px' }} value={tenant.quotation_footer || ''} onChange={(e) => setTenant({...tenant, quotation_footer: e.target.value})} placeholder={isRTL ? "نتطلع للتعاون المثمر معكم..." : "We look forward to working with you..."} />
               </div>
             </div>
           </div>

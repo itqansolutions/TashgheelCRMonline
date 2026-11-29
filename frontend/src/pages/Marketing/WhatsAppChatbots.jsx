@@ -10,8 +10,10 @@ import {
   Briefcase, Building2
 } from 'lucide-react';
 import IntegrationsSubNav from '../../components/Integrations/IntegrationsSubNav';
+import { useLanguage } from '../../context/LanguageContext';
 
 const WhatsAppChatbots = () => {
+  const { isRTL } = useLanguage();
   const navigate = useNavigate();
 
   // Data states
@@ -958,11 +960,11 @@ const WhatsAppChatbots = () => {
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingInline: 2 }}>
                                               {isOver ? (
                                                 <span style={{ fontSize: 10.5, color: '#dc2626', fontWeight: 700 }}>
-                                                  ⚠️ يتجاوز الحد! WhatsApp سيقطع النص
+                                                  {isRTL ? '⚠️ يتجاوز الحد! WhatsApp سيقطع النص' : '⚠️ Over the limit! WhatsApp will truncate the text'}
                                                 </span>
                                               ) : isNear ? (
                                                 <span style={{ fontSize: 10.5, color: '#d97706', fontWeight: 600 }}>
-                                                  تقترب من الحد المسموح
+                                                  {isRTL ? 'تقترب من الحد المسموح' : 'Approaching the allowed limit'}
                                                 </span>
                                               ) : (
                                                 <span style={{ fontSize: 10, color: '#94a3b8' }}>
