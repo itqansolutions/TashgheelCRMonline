@@ -257,6 +257,242 @@ exports.createUnit = async (req, res) => {
 };
 
 
+// ---------------------------------------------------------------------------
+// Bulk import (Excel template)
+// Ali (2026-11-29): the properties screen needs "download a template, fill it,
+// upload it" so many units can be registered at once. The sheet holds the same
+// fields as the add-unit form plus a photo-filenames column; photo files
+// themselves are picked in the browser and uploaded per created unit through
+// the existing /api/files/upload-multiple endpoint (browsers cannot read the
+// local file paths written in a sheet, so matching is by file name/relative
+// path, done client-side).
+// ---------------------------------------------------------------------------
+
+const BULK_IMPORT_MAX_ROWS = 200;
+
+// Normalize a lookup name so small Arabic/English spelling differences still match.
+const bulkNormalizeName = (val) => String(val === undefined || val === null ? '' : val)
+    .normalize('NFKC')
+    .replace(/[\u064B-\u0652\u0640]/g, '') // Arabic diacritics + tatweel
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+const BULK_TYPE_ALIASES = {
+    'apartment': 'Apartment', 'luxury apartment': 'Apartment', 'شقه': 'Apartment',
+    'villa': 'Villa', 'premium villa': 'Villa', 'فيلا': 'Villa',
+    'commercial': 'Commercial', 'commercial/retail': 'Commercial', 'تجاري': 'Commercial',
+    'office': 'Office', 'business unit': 'Office', 'مكتب': 'Office'
+};
+
+const BULK_TRANSACTION_ALIASES = {
+    'sale': 'sale', 'for sale': 'sale', 'بيع': 'sale', 'للبيع': 'sale',
+    'rent': 'rent', 'for rent': 'rent', 'ايجار': 'rent', 'للايجار': 'rent'
+};
+
+// @desc    Bulk create units from the Excel import template
+// @route   POST /api/re-units/bulk-import
+// @access  Private
+exports.bulkImportUnits = async (req, res) => {
+    const tenant_id = String(req.user.tenant_id);
+    const branch_id = req.branchId || req.user?.branch_id || null;
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+
+    if (rows.length === 0) {
+        return res.status(400).json({ status: 'error', code: 'NO_ROWS', message: 'No rows to import.' });
+    }
+    if (rows.length > BULK_IMPORT_MAX_ROWS) {
+        return res.status(400).json({ status: 'error', code: 'TOO_MANY_ROWS', message: `Too many rows (${rows.length}). Import at most ${BULK_IMPORT_MAX_ROWS} units at a time.` });
+    }
+
+    // Pre-load tenant lookups once; resolve names client rows reference.
+    let developers = [], projects = [], phases = [], buildings = [], vendors = [], employees = [];
+    try {
+        const [devRes, projRes, phaseRes, bldRes, vendRes, userRes] = await Promise.all([
+            db.query('SELECT id, name FROM re_developers WHERE tenant_id::text = $1::text', [tenant_id]),
+            db.query('SELECT id, name, developer_id FROM re_projects WHERE tenant_id::text = $1::text', [tenant_id]),
+            db.query('SELECT id, name, project_id FROM re_phases WHERE tenant_id::text = $1::text', [tenant_id]),
+            db.query('SELECT id, name, project_id, phase_id FROM re_buildings WHERE tenant_id::text = $1::text', [tenant_id]),
+            db.query("SELECT id, name FROM customers WHERE tenant_id::text = $1::text AND entity_type = 'vendor'", [tenant_id]),
+            db.query('SELECT id, name, email FROM users WHERE tenant_id::text = $1::text', [tenant_id])
+        ]);
+        developers = devRes.rows; projects = projRes.rows; phases = phaseRes.rows;
+        buildings = bldRes.rows; vendors = vendRes.rows; employees = userRes.rows;
+    } catch (lookupErr) {
+        console.error('[Bulk Import Lookup Error]', lookupErr.message);
+        return res.status(500).json({ status: 'error', message: 'Could not load existing developers/projects/users for matching.' });
+    }
+
+    const devByName = new Map(developers.map(d => [bulkNormalizeName(d.name), d]));
+    const projByName = new Map(projects.map(p => [bulkNormalizeName(p.name), p]));
+    const vendByName = new Map(vendors.map(v => [bulkNormalizeName(v.name), v]));
+    const userByNameOrEmail = new Map();
+    employees.forEach(u => {
+        if (u.name) userByNameOrEmail.set(bulkNormalizeName(u.name), u);
+        if (u.email) userByNameOrEmail.set(bulkNormalizeName(u.email), u);
+    });
+    const phasesByProject = new Map();
+    phases.forEach(ph => {
+        const key = String(ph.project_id);
+        if (!phasesByProject.has(key)) phasesByProject.set(key, new Map());
+        phasesByProject.get(key).set(bulkNormalizeName(ph.name), ph);
+    });
+    const buildingsByProject = new Map();
+    buildings.forEach(b => {
+        const key = String(b.project_id);
+        if (!buildingsByProject.has(key)) buildingsByProject.set(key, new Map());
+        buildingsByProject.get(key).set(bulkNormalizeName(b.name), b);
+    });
+
+    const num = (v) => {
+        if (v === undefined || v === null || String(v).trim() === '') return null;
+        const n = Number(String(v).replace(/[,\s]/g, ''));
+        return Number.isFinite(n) ? n : NaN;
+    };
+
+    const created = [];
+    const errors = [];
+
+    for (let i = 0; i < rows.length; i++) {
+        const raw = rows[i] || {};
+        const rowNo = (Number.isInteger(raw.row) && raw.row > 0) ? raw.row : i + 1;
+        const str = (v) => (v === undefined || v === null) ? '' : String(v).trim();
+        const fail = (message) => { errors.push({ row: rowNo, unit_number: str(raw.unit_number) || null, message }); };
+
+        try {
+            const unit_number = str(raw.unit_number);
+            if (!unit_number) { fail('Unit number is required.'); continue; }
+
+            const area = num(raw.area_sqm);
+            const price = num(raw.price);
+            const rooms = num(raw.rooms);
+            const floor = num(raw.floor);
+            if (area === null || Number.isNaN(area) || area <= 0) { fail('Area (sqm) is required and must be a positive number.'); continue; }
+            if (price === null || Number.isNaN(price) || price < 0) { fail('Price is required and must be a non-negative number.'); continue; }
+            if (rooms === null || Number.isNaN(rooms) || rooms < 0) { fail('Rooms is required and must be a non-negative number.'); continue; }
+            if (floor === null || Number.isNaN(floor)) { fail('Floor is required and must be a number.'); continue; }
+
+            const typeName = bulkNormalizeName(raw.type || 'Apartment');
+            const type = BULK_TYPE_ALIASES[typeName] || null;
+            if (!type) { fail(`Unknown property type "${str(raw.type)}". Use: Apartment, Villa, Commercial, Office.`); continue; }
+
+            const txName = bulkNormalizeName(raw.transaction_type || 'sale');
+            const transaction_type = BULK_TRANSACTION_ALIASES[txName] || null;
+            if (!transaction_type) { fail(`Unknown offer type "${str(raw.transaction_type)}". Use: sale or rent.`); continue; }
+
+            // Developer (optional, must already exist)
+            let developer_id = null;
+            const developerName = str(raw.developer);
+            if (developerName) {
+                const dev = devByName.get(bulkNormalizeName(developerName));
+                if (!dev) { fail(`Developer "${developerName}" was not found. Add it first from the developers screen.`); continue; }
+                developer_id = dev.id;
+            }
+
+            // Project: an existing project name links the unit; anything else is kept as
+            // free-text project_name, exactly like the "custom project" option in the form.
+            let project_id = null, project_name = null;
+            const projectName = str(raw.project);
+            if (!projectName) { fail('Project is required (an existing project name or a new one as free text).'); continue; }
+            const proj = projByName.get(bulkNormalizeName(projectName));
+            if (proj) {
+                project_id = proj.id;
+                project_name = proj.name;
+                if (!developer_id && proj.developer_id) developer_id = proj.developer_id;
+                if (developer_id && proj.developer_id && String(proj.developer_id) !== String(developer_id)) {
+                    fail(`Project "${projectName}" belongs to a different developer than "${developerName}".`); continue;
+                }
+            } else {
+                project_name = projectName;
+            }
+
+            // Phase / building only resolve inside a linked project (same rule as the form).
+            let phase_id = null, building_id = null;
+            const phaseName = str(raw.phase);
+            const buildingName = str(raw.building);
+            if ((phaseName || buildingName) && !project_id) {
+                fail('Phase/building need the project to already exist in the system (the project name must match a registered project).');
+                continue;
+            }
+            if (phaseName) {
+                const ph = phasesByProject.get(String(project_id))?.get(bulkNormalizeName(phaseName));
+                if (!ph) { fail(`Phase "${phaseName}" was not found in project "${projectName}".`); continue; }
+                phase_id = ph.id;
+            }
+            if (buildingName) {
+                const bld = buildingsByProject.get(String(project_id))?.get(bulkNormalizeName(buildingName));
+                if (!bld) { fail(`Building "${buildingName}" was not found in project "${projectName}".`); continue; }
+                if (phase_id && bld.phase_id && String(bld.phase_id) !== String(phase_id)) {
+                    fail(`Building "${buildingName}" does not belong to phase "${phaseName}".`); continue;
+                }
+                building_id = bld.id;
+                if (!phase_id && bld.phase_id) phase_id = bld.phase_id;
+            }
+
+            // Vendor (optional, must be a customer flagged as vendor)
+            let vendor_id = null;
+            const vendorName = str(raw.vendor);
+            if (vendorName) {
+                const vend = vendByName.get(bulkNormalizeName(vendorName));
+                if (!vend) { fail(`Vendor "${vendorName}" was not found (add them as a customer of type vendor first).`); continue; }
+                vendor_id = String(vend.id);
+            }
+
+            // Assigned employee / responsible person (optional, by name or email)
+            let assigned_to = null, responsible_person_id = null;
+            const assignedName = str(raw.assigned_to);
+            if (assignedName) {
+                const emp = userByNameOrEmail.get(bulkNormalizeName(assignedName));
+                if (!emp) { fail(`Employee "${assignedName}" was not found (use the name or email of a system user).`); continue; }
+                assigned_to = String(emp.id);
+            }
+            const responsibleName = str(raw.responsible_person);
+            if (responsibleName) {
+                const emp = userByNameOrEmail.get(bulkNormalizeName(responsibleName));
+                if (!emp) { fail(`Responsible person "${responsibleName}" was not found (use the name or email of a system user).`); continue; }
+                responsible_person_id = String(emp.id);
+            }
+
+            const insertSql = `
+                INSERT INTO re_units (
+                    tenant_id, branch_id, name, project_name, unit_number, type, floor, area_sqm, price,
+                    vendor_id, assigned_to, responsible_person_id, transaction_type, rooms, location, status,
+                    developer_id, project_id, phase_id, building_id
+                )
+                VALUES ($1::text, $2::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'Available', $16, $17, $18, $19)
+                RETURNING *
+            `;
+            const insertParams = [
+                tenant_id, branch_id, str(raw.name) || null, project_name, unit_number, type, floor, area, price,
+                vendor_id, assigned_to, responsible_person_id, transaction_type, rooms, str(raw.location) || null,
+                developer_id, project_id, phase_id, building_id
+            ];
+            // No per-unit auto-task here: bulk import of many units would flood the
+            // assigned employee's task queue. Assignment itself is stored as usual.
+            const result = await db.query(insertSql, insertParams);
+            const newUnit = result.rows[0];
+            created.push({ row: rowNo, id: newUnit.id, unit_number: newUnit.unit_number });
+        } catch (rowErr) {
+            console.error(`[Bulk Import Row ${rowNo} Error]`, rowErr.message);
+            fail(`Server error while saving: ${rowErr.message}`);
+        }
+    }
+
+    return res.json({
+        status: 'success',
+        data: {
+            total: rows.length,
+            created_count: created.length,
+            error_count: errors.length,
+            created,
+            errors
+        }
+    });
+};
+
 // @desc    Update unit details or status
 // @route   PUT /api/re-units/:id
 exports.updateUnit = async (req, res) => {

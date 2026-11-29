@@ -59,6 +59,16 @@ const UnitsRegistry = () => {
     const [unitPhotos, setUnitPhotos] = useState([]);
     const [photoPreviews, setPhotoPreviews] = useState([]);
     const [uploadingUnitPhotos, setUploadingUnitPhotos] = useState(false);
+
+    // Bulk Excel import (Ali 2026-11-29): download a template, fill it, upload it,
+    // pick the referenced photo files, and register many units at once.
+    const [showImportModal, setShowImportModal] = useState(false);
+    const [importRows, setImportRows] = useState(null);
+    const [importFileName, setImportFileName] = useState('');
+    const [importParseError, setImportParseError] = useState('');
+    const [importPhotoFiles, setImportPhotoFiles] = useState([]);
+    const [importing, setImporting] = useState(false);
+    const [importResult, setImportResult] = useState(null);
     const [lightboxIndex, setLightboxIndex] = useState(null);
     const [lightboxPhotos, setLightboxPhotos] = useState([]);
     const [overviewCarouselIndex, setOverviewCarouselIndex] = useState(0);
@@ -733,6 +743,270 @@ const UnitsRegistry = () => {
         }
     };
 
+    // ------------------------------------------------------------------
+    // Bulk Excel import (Ali 2026-11-29)
+    // Template holds every field of the add-unit form plus a photo-files
+    // column. Browsers cannot read the local photo paths written in a
+    // sheet, so the user picks the actual photo files (or their folder);
+    // rows and files are matched by file name / relative path.
+    // ------------------------------------------------------------------
+    const IMPORT_MAX_ROWS = 200;
+    const bulkNorm = (v) => String(v === undefined || v === null ? '' : v)
+        .normalize('NFKC')
+        .replace(/[\u064B-\u0652\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const bulkHeaderKey = (h) => bulkNorm(String(h).replace(/\(.*?\)/g, ' '));
+
+    const IMPORT_COLUMNS = [
+        { key: 'developer', ar: 'المطور', aliases: ['developer', 'المطور'], required: false },
+        { key: 'project', ar: 'المشروع', aliases: ['project', 'المشروع'], required: true },
+        { key: 'phase', ar: 'المرحلة', aliases: ['phase', 'المرحله'], required: false },
+        { key: 'building', ar: 'المبنى', aliases: ['building', 'المبني'], required: false },
+        { key: 'unit_number', ar: 'رقم الوحدة', aliases: ['unit number', 'unit_number', 'unit no', 'رقم الوحده'], required: true },
+        { key: 'transaction_type', ar: 'نوع العرض (بيع/ايجار)', aliases: ['transaction', 'transaction_type', 'offer type', 'نوع العرض'], required: false },
+        { key: 'type', ar: 'نوع العقار', aliases: ['type', 'property type', 'نوع العقار'], required: false },
+        { key: 'area_sqm', ar: 'المساحة (م²)', aliases: ['area', 'area_sqm', 'area sqm', 'المساحه'], required: true },
+        { key: 'rooms', ar: 'عدد الغرف', aliases: ['rooms', 'الغرف', 'عدد الغرف'], required: true },
+        { key: 'floor', ar: 'الدور', aliases: ['floor', 'الدور', 'الطابق'], required: true },
+        { key: 'price', ar: 'السعر', aliases: ['price', 'السعر'], required: true },
+        { key: 'location', ar: 'الموقع', aliases: ['location', 'الموقع'], required: false },
+        { key: 'vendor', ar: 'المالك (بائع)', aliases: ['vendor', 'owner', 'المالك', 'البائع'], required: false },
+        { key: 'assigned_to', ar: 'الموظف المسند', aliases: ['assigned', 'assigned_to', 'assigned employee', 'الموظف المسند', 'الموظف المسؤول'], required: false },
+        { key: 'responsible_person', ar: 'مسؤول المتابعة', aliases: ['responsible', 'responsible_person', 'responsible person', 'مسؤول المتابعه'], required: false },
+        { key: 'photos', ar: 'ملفات الصور', aliases: ['photos', 'photo files', 'images', 'الصور', 'ملفات الصور'], required: false }
+    ];
+
+    // SheetJS is heavy; load it only when the import feature is actually used.
+    const loadXlsx = () => import('xlsx');
+
+    const handleDownloadImportTemplate = async () => {
+        const XLSX = await loadXlsx();
+        const headers = IMPORT_COLUMNS.map(c => c.ar);
+        const example = [
+            '', 'مشروع النرجس', '', '', 'A-101', 'بيع', 'Apartment', 120, 3, 5, 1500000,
+            'التجمع الخامس', '', '', '', 'unit-a101-1.jpg, unit-a101-2.jpg'
+        ];
+        const ws = XLSX.utils.aoa_to_sheet([headers, example]);
+        ws['!cols'] = IMPORT_COLUMNS.map(c => ({ wch: Math.max(14, c.ar.length + 4) }));
+        const notes = [
+            [text('تعليمات تعبئة ملف استيراد العقارات', 'How to fill the property import file')],
+            [''],
+            [text('• الأعمدة المطلوبة: المشروع، رقم الوحدة، المساحة، عدد الغرف، الدور، السعر. باقي الأعمدة اختيارية.', '• Required columns: Project, Unit number, Area, Rooms, Floor, Price. Everything else is optional.')],
+            [text('• المشروع: لو الاسم مطابق لمشروع مسجل عندك هيتربط بيه تلقائياً (مع المرحلة والمبنى). لو اسم جديد هيتسجل كنص حر زي "مشروع مخصص" في شاشة الإضافة.', '• Project: a name matching one of your registered projects links the unit to it (with phase/building). A new name is saved as free text, like "custom project" in the add form.')],
+            [text('• المطور والمالك والموظفون لازم يكونوا مسجلين في النظام بنفس الاسم.', '• Developer, vendor and employees must already exist in the system under the same name.')],
+            [text('• نوع العرض: بيع أو ايجار (sale / rent). نوع العقار: Apartment, Villa, Commercial, Office (شقة، فيلا، تجاري، مكتب).', '• Offer type: sale or rent. Property type: Apartment, Villa, Commercial, Office.')],
+            [text('• الصور: المتصفح لا يستطيع قراءة مسارات الملفات من على جهازك، لذلك اكتب في عمود "ملفات الصور" أسماء الملفات فقط مفصولة بفاصلة (مثال: unit1.jpg, unit2.jpg)، وبعد رفع الملف اختر الصور نفسها أو مجلدها من زرار اختيار الصور، وسيتم مطابقتها بالاسم ورفعها لكل وحدة تلقائياً.', '• Photos: the browser cannot read file paths from your device, so in the "photo files" column write only the file names separated by commas (e.g. unit1.jpg, unit2.jpg). After uploading the sheet, pick the photos themselves (or their folder) with the photo picker; they are matched by name and uploaded to each unit automatically.')],
+            [text('• حد أقصى 200 وحدة في المرة الواحدة، والصورة حتى 5MB.', '• Up to 200 units per import; each photo up to 5MB.')],
+            [text('• احذف صف المثال قبل الرفع.', '• Delete the example row before uploading.')]
+        ];
+        const wsNotes = XLSX.utils.aoa_to_sheet(notes);
+        wsNotes['!cols'] = [{ wch: 110 }];
+        const wb = XLSX.utils.book_new();
+        wb.Workbook = { Views: [{ RTL: true }] };
+        XLSX.utils.book_append_sheet(wb, ws, text('الوحدات', 'Units'));
+        XLSX.utils.book_append_sheet(wb, wsNotes, text('تعليمات', 'Instructions'));
+        XLSX.writeFile(wb, 'tashgheel-units-import-template.xlsx');
+    };
+
+    const splitPhotoCell = (val) => String(val || '')
+        .split(/[\n,;،]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    const handleImportFileSelected = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        setImportParseError('');
+        setImportResult(null);
+        try {
+            const XLSX = await loadXlsx();
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array' });
+            const sheetName = wb.SheetNames[0];
+            const sheet = wb.Sheets[sheetName];
+            const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+            if (!grid.length) { setImportParseError(text('الملف فارغ.', 'The file is empty.')); setImportRows(null); return; }
+            const headerRowIndex = grid.findIndex(r => (r || []).some(c => String(c).trim() !== ''));
+            if (headerRowIndex < 0) { setImportParseError(text('الملف فارغ.', 'The file is empty.')); setImportRows(null); return; }
+            const headerCells = grid[headerRowIndex].map(bulkHeaderKey);
+            const colIndexByKey = {};
+            IMPORT_COLUMNS.forEach(col => {
+                const normAliases = col.aliases.map(a => bulkNorm(a));
+                const idx = headerCells.findIndex(h => h && normAliases.includes(h));
+                if (idx >= 0) colIndexByKey[col.key] = idx;
+            });
+            const missingRequired = IMPORT_COLUMNS.filter(c => c.required && colIndexByKey[c.key] === undefined);
+            if (missingRequired.length) {
+                setImportParseError(text(
+                    `أعمدة مطلوبة غير موجودة في الملف: ${missingRequired.map(c => c.ar).join('، ')}. حمّل التمبلت الجديد واملاه.`,
+                    `Required columns are missing: ${missingRequired.map(c => c.ar).join(', ')}. Download the template and fill it.`));
+                setImportRows(null);
+                return;
+            }
+            const rows = [];
+            for (let r = headerRowIndex + 1; r < grid.length; r++) {
+                const cells = grid[r] || [];
+                if (!cells.some(c => String(c).trim() !== '')) continue;
+                const row = { row: r + 1 }; // 1-based sheet row for error messages
+                IMPORT_COLUMNS.forEach(col => {
+                    const idx = colIndexByKey[col.key];
+                    row[col.key] = idx === undefined ? '' : cells[idx];
+                });
+                row.photo_list = splitPhotoCell(row.photos);
+                rows.push(row);
+            }
+            if (!rows.length) {
+                setImportParseError(text('لا توجد صفوف بيانات في الملف.', 'No data rows found in the file.'));
+                setImportRows(null);
+                return;
+            }
+            if (rows.length > IMPORT_MAX_ROWS) {
+                setImportParseError(text(
+                    `الملف فيه ${rows.length} صف. الحد الأقصى ${IMPORT_MAX_ROWS} وحدة في المرة الواحدة، قسّم الملف.`,
+                    `The file has ${rows.length} rows. The maximum is ${IMPORT_MAX_ROWS} units per import; split the file.`));
+                setImportRows(null);
+                return;
+            }
+            setImportRows(rows);
+            setImportFileName(file.name);
+        } catch (err) {
+            console.error('[Import Parse Error]', err);
+            setImportParseError(text('تعذر قراءة الملف. تأكد أنه ملف Excel (.xlsx) سليم.', 'Could not read the file. Make sure it is a valid Excel (.xlsx) file.'));
+            setImportRows(null);
+        }
+    };
+
+    const handleImportPhotosSelected = (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length) return;
+        setImportPhotoFiles(prev => {
+            const seen = new Set(prev.map(f => (f.webkitRelativePath || f.name) + '|' + f.size));
+            const fresh = files.filter(f => !seen.has((f.webkitRelativePath || f.name) + '|' + f.size));
+            return [...prev, ...fresh];
+        });
+    };
+
+    // Match photo names from the sheet against the picked files: full relative
+    // path first, then a path-suffix match, then the bare file name.
+    const buildPhotoMatch = (rows, files) => {
+        const byFull = new Map();
+        const byBase = new Map();
+        files.forEach(f => {
+            const full = String(f.webkitRelativePath || f.name).replace(/\\/g, '/').toLowerCase();
+            if (!byFull.has(full)) byFull.set(full, f);
+            const base = f.name.toLowerCase();
+            if (!byBase.has(base)) byBase.set(base, f);
+        });
+        const matchOne = (entry) => {
+            const norm = String(entry).replace(/\\/g, '/').trim().toLowerCase();
+            if (!norm) return null;
+            if (byFull.has(norm)) return byFull.get(norm);
+            const base = norm.split('/').pop();
+            if (byBase.has(base)) return byBase.get(base);
+            for (const [full, f] of byFull) {
+                if (full.endsWith('/' + norm) || full.endsWith('/' + base)) return f;
+            }
+            return null;
+        };
+        const perRow = new Map();
+        const missing = [];
+        (rows || []).forEach(row => {
+            const matched = [];
+            (row.photo_list || []).forEach(entry => {
+                const f = matchOne(entry);
+                if (f) { if (!matched.includes(f)) matched.push(f); }
+                else missing.push({ row: row.row, name: entry });
+            });
+            perRow.set(row.row, matched);
+        });
+        return { perRow, missing };
+    };
+
+    const resetImportState = () => {
+        setImportRows(null);
+        setImportFileName('');
+        setImportParseError('');
+        setImportPhotoFiles([]);
+        setImportResult(null);
+        setImporting(false);
+    };
+
+    const handleRunImport = async () => {
+        if (!importRows?.length || importing) return;
+        setImporting(true);
+        setImportResult(null);
+        const photoMatch = buildPhotoMatch(importRows, importPhotoFiles);
+        try {
+            const payloadRows = importRows.map(r => ({
+                row: r.row,
+                developer: r.developer, project: r.project, phase: r.phase, building: r.building,
+                unit_number: r.unit_number, transaction_type: r.transaction_type, type: r.type,
+                area_sqm: r.area_sqm, rooms: r.rooms, floor: r.floor, price: r.price,
+                location: r.location, vendor: r.vendor, assigned_to: r.assigned_to,
+                responsible_person: r.responsible_person
+            }));
+            const res = await api.post('/re-units/bulk-import', { rows: payloadRows });
+            const data = res.data?.data || {};
+            const createdList = data.created || [];
+            const rowErrors = data.errors || [];
+
+            // Upload matched photos for each created unit.
+            let photoUnitsDone = 0, photoFilesDone = 0, photoFailedUnits = [];
+            const skippedOversize = [];
+            for (const c of createdList) {
+                const rowFiles = (photoMatch.perRow.get(c.row) || []).filter(f => {
+                    if (!f.type.startsWith('image/')) { skippedOversize.push(f.name); return false; }
+                    if (f.size > 5 * 1024 * 1024) { skippedOversize.push(f.name); return false; }
+                    return true;
+                });
+                if (!rowFiles.length) continue;
+                try {
+                    for (let start = 0; start < rowFiles.length; start += 20) {
+                        const fd = new FormData();
+                        rowFiles.slice(start, start + 20).forEach(f => fd.append('files', f));
+                        fd.append('linked_type', 'unit');
+                        fd.append('linked_id', String(c.id));
+                        await api.post('/files/upload-multiple', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                    }
+                    photoUnitsDone++;
+                    photoFilesDone += rowFiles.length;
+                } catch (photoErr) {
+                    console.error('[Import Photo Upload Error]', photoErr);
+                    photoFailedUnits.push(c.unit_number);
+                }
+            }
+
+            setImportResult({
+                total: data.total ?? importRows.length,
+                created: createdList,
+                errors: rowErrors,
+                photoUnitsDone,
+                photoFilesDone,
+                photoFailedUnits,
+                missingPhotos: photoMatch.missing,
+                skippedOversize
+            });
+            if (createdList.length > 0) {
+                toast.success(text(`تم تسجيل ${createdList.length} وحدة`, `${createdList.length} units registered`));
+                fetchUnits();
+            }
+            if (rowErrors.length > 0) {
+                toast.error(text(`${rowErrors.length} صف فشل، راجع التفاصيل بالأسفل`, `${rowErrors.length} rows failed, see details below`));
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.message || text('فشل الاستيراد', 'Import failed'));
+        } finally {
+            setImporting(false);
+        }
+    };
+
     const handleAssignEmployee = async (unitId, employeeId) => {
         try {
             await api.put(`/re-units/${unitId}`, { assigned_to: employeeId || null });
@@ -889,6 +1163,10 @@ const UnitsRegistry = () => {
                             </button>
                         ))}
                     </div>
+                    <button onClick={() => setShowImportModal(true)} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', borderRadius: '14px', border: '2px solid var(--border)', background: 'white', color: 'var(--primary)', fontWeight: 800, cursor: 'pointer' }}>
+                        <UploadCloud size={19} strokeWidth={2.5} />
+                        {text('استيراد من Excel','Import from Excel')}
+                    </button>
                     <button onClick={openAddModal} className="btn-primary-premium">
                         <Plus size={20} strokeWidth={3} />
                         {text('تسجيل وحدة جديدة','Register New Unit')}
@@ -2808,6 +3086,149 @@ const UnitsRegistry = () => {
                             </div>
 
                         </form></Modal>,
+                document.body
+            )}
+
+            {/* Bulk Import from Excel Modal (Ali 2026-11-29) */}
+            {showImportModal && createPortal(
+                <Modal isOpen={true} closeOnEscape={false} onClose={() => { setShowImportModal(false); resetImportState(); }} variant="form" title={text('استيراد عقارات من Excel', 'Import properties from Excel')}
+                    footer={<div className="procurement-editor-footer">
+                        <button type="button" onClick={handleRunImport} disabled={!importRows?.length || importing} className="btn-primary-premium" style={{ flex: 1, justifyContent: 'center', height: '56px', opacity: (!importRows?.length || importing) ? 0.6 : 1 }}>
+                            {importing
+                                ? text('جاري الاستيراد ورفع الصور...', 'Importing and uploading photos...')
+                                : text(`تسجيل ${importRows?.length || 0} وحدة`, `Register ${importRows?.length || 0} units`)}
+                        </button>
+                        <button type="button" onClick={() => { setShowImportModal(false); resetImportState(); }} style={{ padding: '0 32px', borderRadius: '12px', border: '2px solid var(--border)', fontWeight: 800, color: 'var(--text-muted)' }}>
+                            {text('إغلاق', 'Close')}
+                        </button>
+                    </div>}>
+                    <div>
+                        {/* Step 1: template */}
+                        <div className="ap-card" style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                            <div style={{ flex: 1, minWidth: 220 }}>
+                                <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>{text('1) حمّل التمبلت واملاه', '1) Download the template and fill it')}</div>
+                                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{text('فيه كل حقول شاشة إضافة العقار + عمود لأسماء ملفات الصور، وورقة تعليمات.', 'It has every field of the add-property form plus a photo-files column, and an instructions sheet.')}</div>
+                            </div>
+                            <button type="button" onClick={handleDownloadImportTemplate} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: '2px solid var(--border)', background: 'white', color: 'var(--primary)', fontWeight: 800, cursor: 'pointer' }}>
+                                <FileText size={17} /> {text('تحميل التمبلت', 'Download template')}
+                            </button>
+                        </div>
+
+                        {/* Step 2: upload the filled sheet */}
+                        <div className="ap-card" style={{ padding: 16, marginBottom: 16 }}>
+                            <div style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: 8 }}>{text('2) ارفع الملف بعد ما تملاه', '2) Upload the filled file')}</div>
+                            <label style={{ border: '2px dashed #cbd5e1', borderRadius: 12, padding: '18px 14px', textAlign: 'center', background: '#f8fafc', cursor: 'pointer', display: 'block' }}>
+                                <UploadCloud size={22} style={{ color: 'var(--primary)', marginBottom: 6 }} />
+                                <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-main)' }}>
+                                    {importFileName || text('اضغط لاختيار ملف Excel (.xlsx)', 'Click to choose an Excel file (.xlsx)')}
+                                </div>
+                                <input type="file" accept=".xlsx,.xls" onChange={handleImportFileSelected} style={{ display: 'none' }} />
+                            </label>
+                            {importParseError && <div role="alert" style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#fef2f2', color: '#991b1b', fontSize: 13, fontWeight: 700 }}>{importParseError}</div>}
+                            {importRows && (
+                                <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#f0fdf4', color: '#166534', fontSize: 13, fontWeight: 700 }}>
+                                    {text(`تم قراءة ${importRows.length} وحدة من الملف.`, `Read ${importRows.length} units from the file.`)}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Step 3: photos */}
+                        {importRows && (
+                            <div className="ap-card" style={{ padding: 16, marginBottom: 16 }}>
+                                <div style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: 6 }}>{text('3) اختر صور الوحدات (اختياري)', '3) Choose the unit photos (optional)')}</div>
+                                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
+                                    {text('المتصفح مش بيعرف يقرا مسارات الملفات من الشيت، فاكتب أسماء الملفات في عمود "ملفات الصور" واختر الصور نفسها أو المجلد اللي فيه كل الصور — هنطابق بالاسم ونرفع لكل وحدة صورها (حتى 5MB للصورة).', 'The browser cannot read file paths from the sheet, so write the file names in the "photo files" column and pick the photos themselves, or the folder holding them all. We match by name and upload each unit\'s photos (up to 5MB each).')}
+                                </div>
+                                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderRadius: 12, border: '2px solid var(--border)', background: 'white', color: 'var(--primary)', fontWeight: 800, cursor: 'pointer', fontSize: 13 }}>
+                                        <ImageIcon size={16} /> {text('اختيار صور', 'Choose photos')}
+                                        <input type="file" multiple accept="image/*" onChange={handleImportPhotosSelected} style={{ display: 'none' }} />
+                                    </label>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderRadius: 12, border: '2px solid var(--border)', background: 'white', color: 'var(--primary)', fontWeight: 800, cursor: 'pointer', fontSize: 13 }}>
+                                        <Camera size={16} /> {text('اختيار مجلد الصور', 'Choose photo folder')}
+                                        <input type="file" multiple {...{ webkitdirectory: '', directory: '' }} onChange={handleImportPhotosSelected} style={{ display: 'none' }} />
+                                    </label>
+                                </div>
+                                {importPhotoFiles.length > 0 && (() => {
+                                    const m = buildPhotoMatch(importRows, importPhotoFiles);
+                                    const wanted = importRows.reduce((n, r) => n + (r.photo_list?.length || 0), 0);
+                                    const matchedCount = Array.from(m.perRow.values()).reduce((n, arr) => n + arr.length, 0);
+                                    return (
+                                        <div style={{ marginTop: 10, fontSize: 13 }}>
+                                            <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                                                {text(`تم اختيار ${importPhotoFiles.length} ملف — مطابقة ${matchedCount} من ${wanted} صورة مذكورة في الشيت.`, `${importPhotoFiles.length} files picked — matched ${matchedCount} of ${wanted} photos referenced in the sheet.`)}
+                                            </div>
+                                            {m.missing.length > 0 && (
+                                                <div style={{ marginTop: 6, color: '#b45309' }}>
+                                                    {text(`أسماء لم يتم العثور لها على ملف (${m.missing.length}): `, `Names with no matching file (${m.missing.length}): `)}
+                                                    {m.missing.slice(0, 8).map(x => x.name).join('، ')}{m.missing.length > 8 ? '…' : ''}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
+
+                        {/* Preview */}
+                        {importRows && !importResult && (
+                            <div className="ap-card" style={{ padding: 16, marginBottom: 16 }}>
+                                <div style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: 8 }}>{text('معاينة أول الصفوف', 'Preview of the first rows')}</div>
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                                        <thead>
+                                            <tr>
+                                                {[text('صف', 'Row'), text('المشروع', 'Project'), text('رقم الوحدة', 'Unit'), text('النوع', 'Type'), text('المساحة', 'Area'), text('السعر', 'Price'), text('الصور', 'Photos')].map(h => (
+                                                    <th key={h} style={{ textAlign: isRTL ? 'right' : 'left', padding: '6px 8px', borderBottom: '2px solid var(--border)', color: 'var(--text-muted)' }}>{h}</th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {importRows.slice(0, 8).map(r => (
+                                                <tr key={r.row}>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{r.row}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.project || '')}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.unit_number || '')}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.type || '')}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.area_sqm || '')}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{String(r.price || '')}</td>
+                                                    <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{(r.photo_list || []).length}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {importRows.length > 8 && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>{text(`…و ${importRows.length - 8} صف إضافي`, `…and ${importRows.length - 8} more rows`)}</div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Result */}
+                        {importResult && (
+                            <div className="ap-card" style={{ padding: 16 }}>
+                                <div style={{ fontWeight: 900, color: 'var(--text-main)', marginBottom: 10, fontSize: 15 }}>{text('نتيجة الاستيراد', 'Import result')}</div>
+                                <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                                    <div style={{ color: '#166534', fontWeight: 800 }}>✅ {text(`تم تسجيل ${importResult.created.length} وحدة من ${importResult.total}`, `Registered ${importResult.created.length} of ${importResult.total} units`)}</div>
+                                    {importResult.photoUnitsDone > 0 && <div style={{ color: '#166534' }}>📷 {text(`تم رفع ${importResult.photoFilesDone} صورة لـ ${importResult.photoUnitsDone} وحدة`, `Uploaded ${importResult.photoFilesDone} photos for ${importResult.photoUnitsDone} units`)}</div>}
+                                    {importResult.photoFailedUnits.length > 0 && <div style={{ color: '#b45309' }}>⚠️ {text(`فشل رفع الصور للوحدات: ${importResult.photoFailedUnits.join('، ')} (يمكن رفعها من شاشة الوحدة)`, `Photo upload failed for units: ${importResult.photoFailedUnits.join(', ')} (you can upload them from the unit screen)`)}</div>}
+                                    {importResult.missingPhotos.length > 0 && <div style={{ color: '#b45309' }}>⚠️ {text(`صور مذكورة في الشيت ولم يتم اختيار ملفاتها (${importResult.missingPhotos.length}): `, `Photos referenced in the sheet but not picked (${importResult.missingPhotos.length}): `)}{importResult.missingPhotos.slice(0, 10).map(x => `${x.name} (${text('صف', 'row')} ${x.row})`).join('، ')}{importResult.missingPhotos.length > 10 ? '…' : ''}</div>}
+                                    {importResult.skippedOversize.length > 0 && <div style={{ color: '#b45309' }}>⚠️ {text(`ملفات تم تخطيها (ليست صورة أو أكبر من 5MB): `, `Files skipped (not an image or over 5MB): `)}{importResult.skippedOversize.slice(0, 10).join('، ')}</div>}
+                                    {importResult.errors.length > 0 && (
+                                        <div style={{ marginTop: 8 }}>
+                                            <div style={{ color: '#991b1b', fontWeight: 800, marginBottom: 6 }}>❌ {text(`صفوف فشلت (${importResult.errors.length}):`, `Failed rows (${importResult.errors.length}):`)}</div>
+                                            <div style={{ maxHeight: 200, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                                                {importResult.errors.map((er, idx) => (
+                                                    <div key={idx} style={{ padding: '8px 10px', borderRadius: 8, background: '#fef2f2', color: '#991b1b', fontSize: 12 }}>
+                                                        <strong>{text('صف', 'Row')} {er.row}{er.unit_number ? ` (${er.unit_number})` : ''}:</strong> {er.message}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </Modal>,
                 document.body
             )}
 

@@ -21,6 +21,8 @@ router.get('/:id/stored-photos/:photoId', ctrl.getStoredUnitPhoto);
 router.get('/:id/overview', ctrl.getUnitOverview);
 router.get('/:id', ctrl.getUnitById);
 router.post('/', ctrl.createUnit);
+// Bulk import must be registered before any '/:id' POST routes are added.
+router.post('/bulk-import', ctrl.bulkImportUnits);
 router.put('/:id', ctrl.updateUnit);
 router.delete('/:id', roleGuard(DELETE_ROLES), ctrl.deleteUnit);
 router.post('/:id/extend-reservation', ctrl.extendUnitReservation);
