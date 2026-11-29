@@ -3015,7 +3015,11 @@
       "toastActionSuccess": "تم تحديث حالة الطلب إلى {{status}} بنجاح.",
       "toastActionError": "فشل تغيير حالة الطلب إلى {{status}}.",
       "fetchError": "تعذر تحميل طلبات الإجازات.",
-      "noRecords": "مفيش طلبات في الفرع ده."
+      "noRecords": "مفيش طلبات في الفرع ده.",
+      "confirmStatusChange": "هل أنت متأكد من تغيير حالة هذا الطلب إلى {{status}}؟",
+      "actionSuccess": "تم تغيير حالة الطلب إلى {{status}} بنجاح.",
+      "actionFailed": "فشل تحديث الطلب.",
+      "submitted": "تاريخ التقديم: {{date}}"
     },
     "attendanceDevices": {
       "tabRegisteredDevices": "الأجهزة المسجلة ({{count}})",
@@ -3101,7 +3105,9 @@
       "badgePlaceholder": "مثال: 001",
       "unassigned": "غير محدد",
       "setBadgeCode": "تحديد كود البطاقة",
-      "placeholderIpAddress": "مثال: 192.168.1.201"
+      "placeholderIpAddress": "مثال: 192.168.1.201",
+      "lastSeen": "آخر ظهور: {{time}}",
+      "opsCount": "{{count}} عملية"
     },
     "shifts": {
       "tabConfiguredShifts": "الورديات المعرّفة ({{count}})",
@@ -3465,7 +3471,10 @@
       "close": "إغلاق",
       "salaryPeriod": "فترة المرتب",
       "baseSalaryLabel": "المرتب الأساسي",
-      "netSalaryLabel": "صافي المرتب"
+      "netSalaryLabel": "صافي المرتب",
+      "cycleLabel": "الدورة: {{month}} / {{year}}",
+      "paySlipTitle": "قسيمة الراتب: {{month}}/{{year}}",
+      "timesheetWorkingHours": "ساعات العمل المسجلة: {{hours}} ساعة"
     },
     "contactsEmployees": {
       "title": "إدارة الموظفين والهيكل الإداري",

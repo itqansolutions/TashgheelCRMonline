@@ -3095,7 +3095,11 @@
       "toastActionSuccess": "Request {{status}} successfully.",
       "toastActionError": "Failed to {{status}} request.",
       "fetchError": "Failed to load leave requests.",
-      "noRecords": "No requests in this branch."
+      "noRecords": "No requests in this branch.",
+      "confirmStatusChange": "Are you sure you want to mark this request as {{status}}?",
+      "actionSuccess": "Request {{status}} successfully.",
+      "actionFailed": "Failed to update the request.",
+      "submitted": "Submitted: {{date}}"
     },
     "attendanceDevices": {
       "tabRegisteredDevices": "Registered Devices ({{count}})",
@@ -3181,7 +3185,9 @@
       "badgePlaceholder": "e.g. 001",
       "unassigned": "Unassigned",
       "setBadgeCode": "Set badge code",
-      "placeholderIpAddress": "e.g. 192.168.1.201"
+      "placeholderIpAddress": "e.g. 192.168.1.201",
+      "lastSeen": "Last Seen: {{time}}",
+      "opsCount": "{{count}} ops"
     },
     "shifts": {
       "tabConfiguredShifts": "Configured Shifts ({{count}})",
@@ -3545,7 +3551,10 @@
       "close": "Close",
       "salaryPeriod": "Salary period",
       "baseSalaryLabel": "Base salary",
-      "netSalaryLabel": "Net salary"
+      "netSalaryLabel": "Net salary",
+      "cycleLabel": "Cycle: {{month}} / {{year}}",
+      "paySlipTitle": "Pay Slip: {{month}}/{{year}}",
+      "timesheetWorkingHours": "Timesheet Working Hours: {{hours}} Hours"
     },
     "contactsEmployees": {
       "title": "Employees",

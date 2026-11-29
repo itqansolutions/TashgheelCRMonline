@@ -34,12 +34,13 @@ export const BranchProvider = ({ children }) => {
         // --- UX Killer Feature: Welcome Experience ---
         const hasWelcomed = sessionStorage.getItem('has_welcomed');
         if (!hasWelcomed && branchToSelect.name) {
+             const welcomeAr = (localStorage.getItem('itqan_lang') || localStorage.getItem('lang') || 'ar') === 'ar';
              setTimeout(() => {
                  toast((t) => (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <span style={{ fontWeight: 800, color: '#1e1b4b', fontSize: '15px' }}>Welcome to Tashgheel 🎉</span>
+                        <span style={{ fontWeight: 800, color: '#1e1b4b', fontSize: '15px' }}>{welcomeAr ? 'مرحباً بك في تشغيل 🎉' : 'Welcome to Tashgheel 🎉'}</span>
                         <span style={{ color: '#4b5563', fontSize: '13px' }}>
-                            You are working in: <br/>
+                            {welcomeAr ? 'أنت تعمل الآن في:' : 'You are working in:'} <br/>
                             <strong style={{ color: '#4f46e5' }}>→ {branchToSelect.name}</strong>
                         </span>
                     </div>
