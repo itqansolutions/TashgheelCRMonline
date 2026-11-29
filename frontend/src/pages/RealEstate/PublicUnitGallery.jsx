@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
     Building2, MapPin, Layers, Home, Phone, 
     ChevronLeft, ChevronRight, Maximize2, X, 
-    Grid, Eye, Check, MessageCircle, AlertCircle 
+    Grid, Eye, Check, MessageCircle, AlertCircle, Share2 
 } from 'lucide-react';
 import { getFileUrl } from '../../utils/fileUtils';
 
@@ -16,6 +16,8 @@ export default function PublicUnitGallery() {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [viewMode, setViewMode] = useState('slider'); // 'slider' | 'grid'
     const [lightboxIndex, setLightboxIndex] = useState(null);
+    const [sharing, setSharing] = useState(false);
+    const [shareError, setShareError] = useState(null);
 
     useEffect(() => {
         const fetchGallery = async () => {
@@ -83,6 +85,88 @@ export default function PublicUnitGallery() {
     const cleanCompanyPhone = company.phone ? String(company.phone).replace(/[^0-9]/g, '') : '';
     const inquiryText = `مرحباً، أود الاستفسار عن تفاصيل الوحدة: ${unit.name || unit.unit_number || ''} ${unit.project_name ? 'بمشروع ' + unit.project_name : ''}.`;
     const waInquiryUrl = cleanCompanyPhone ? `https://wa.me/${cleanCompanyPhone}?text=${encodeURIComponent(inquiryText)}` : null;
+
+    // Share ALL unit photos through the phone share sheet (Web Share API on iOS/Android).
+    // A WhatsApp link preview can only ever show one image, so this sends the full album
+    // plus the unit details as real photos. The gallery link itself is unchanged.
+    const dataUrlToFile = (dataUrl, filenameBase) => {
+        const match = /^data:([^;]+);base64,(.*)$/.exec(dataUrl || '');
+        if (!match) return null;
+        try {
+            const mime = match[1];
+            const bin = atob(match[2]);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const ext = mime === 'image/jpeg' ? 'jpg' : (mime.split('/')[1] || 'jpg');
+            return new File([bytes], `${filenameBase}.${ext}`, { type: mime });
+        } catch (_) {
+            return null;
+        }
+    };
+
+    const handleShareAllPhotos = async () => {
+        if (sharing || photos.length === 0) return;
+        setSharing(true);
+        setShareError(null);
+        const unitTitle = unit.name || unit.unit_number || 'وحدة عقارية';
+        const detailLines = [
+            `🏠 ${unitTitle}${unit.project_name ? ` - ${unit.project_name}` : ''}`
+        ];
+        if (unit.area_sqm) detailLines.push(`المساحة: ${formatNumber(unit.area_sqm)} م²`);
+        if (unit.rooms) detailLines.push(`الغرف: ${unit.rooms}`);
+        if (unit.price) detailLines.push(`السعر: ${formatNumber(unit.price)} ج.م`);
+        if (company.name) detailLines.push(company.name);
+        detailLines.push(window.location.href);
+        const shareText = detailLines.join('\n');
+
+        try {
+            const MAX_SHARE_PHOTOS = 30; // iOS share sheet / WhatsApp media limit
+            const selected = photos.slice(0, MAX_SHARE_PHOTOS);
+            const results = new Array(selected.length).fill(null);
+            let next = 0;
+            const workerCount = Math.min(4, selected.length);
+            const workers = Array.from({ length: workerCount }, async () => {
+                while (next < selected.length) {
+                    const i = next;
+                    next += 1;
+                    const photo = selected[i];
+                    try {
+                        if (typeof photo.url === 'string' && photo.url.startsWith('data:')) {
+                            results[i] = dataUrlToFile(photo.url, `unit-photo-${i + 1}`);
+                        } else {
+                            const resp = await fetch(`${window.location.origin}/api/public/units/${unitId}/photos/${encodeURIComponent(photo.id)}`);
+                            if (resp.ok) {
+                                const blob = await resp.blob();
+                                if (blob.type && blob.type.startsWith('image/')) {
+                                    const ext = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] || 'jpg');
+                                    results[i] = new File([blob], `unit-photo-${i + 1}.${ext}`, { type: blob.type });
+                                }
+                            }
+                        }
+                    } catch (_) {
+                        // skip one failing photo, keep the rest of the album
+                    }
+                }
+            });
+            await Promise.all(workers);
+            const files = results.filter(Boolean);
+
+            if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
+                await navigator.share({ files, title: unitTitle, text: shareText });
+            } else if (navigator.share) {
+                // Device/browser cannot attach files: share details + link instead
+                await navigator.share({ title: unitTitle, text: shareText });
+            } else {
+                window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
+            }
+        } catch (err) {
+            if (err && err.name !== 'AbortError') {
+                setShareError('تعذرت مشاركة الصور. حاول مرة أخرى.');
+            }
+        } finally {
+            setSharing(false);
+        }
+    };
 
     if (loading) {
         return (
@@ -270,6 +354,35 @@ export default function PublicUnitGallery() {
                                 <span>شبكة ({photos.length})</span>
                             </button>
                         </div>
+
+                        {photos.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleShareAllPhotos}
+                                disabled={sharing}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    background: sharing ? 'rgba(99, 102, 241, 0.5)' : '#6366f1',
+                                    color: 'white',
+                                    padding: '7px 14px',
+                                    borderRadius: '9px',
+                                    fontSize: '12px',
+                                    fontWeight: 800,
+                                    border: 'none',
+                                    cursor: sharing ? 'default' : 'pointer',
+                                    boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
+                                    transition: 'all 0.2s'
+                                }}
+                            >
+                                <Share2 size={15} />
+                                <span>{sharing ? 'جاري تجهيز الصور...' : `مشاركة كل الصور (${photos.length})`}</span>
+                            </button>
+                        )}
+                        {shareError && (
+                            <span style={{ color: '#fca5a5', fontSize: '12px', fontWeight: 700 }}>{shareError}</span>
+                        )}
 
                         {waInquiryUrl && (
                             <a
