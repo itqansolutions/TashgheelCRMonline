@@ -83,7 +83,12 @@ export default function PublicUnitGallery() {
 
     // WhatsApp Inquiry Link for Client
     const cleanCompanyPhone = company.phone ? String(company.phone).replace(/[^0-9]/g, '') : '';
-    const inquiryText = `مرحباً، أود الاستفسار عن تفاصيل الوحدة: ${unit.name || unit.unit_number || ''} ${unit.project_name ? 'بمشروع ' + unit.project_name : ''}.`;
+    const unitPublicLink = `${window.location.origin}/public/units/${unitId}/gallery`;
+    const inquiryText = [
+        `مرحباً، أود الاستفسار عن تفاصيل الوحدة: ${unit.name || unit.unit_number || ''}${unit.project_name ? ' بمشروع ' + unit.project_name : ''}.`,
+        unit.unit_number ? `كود الوحدة: ${unit.unit_number}` : '',
+        `رابط الوحدة: ${unitPublicLink}`
+    ].filter(Boolean).join('\n');
     const waInquiryUrl = cleanCompanyPhone ? `https://wa.me/${cleanCompanyPhone}?text=${encodeURIComponent(inquiryText)}` : null;
 
     // Share ALL unit photos through the phone share sheet (Web Share API on iOS/Android).
