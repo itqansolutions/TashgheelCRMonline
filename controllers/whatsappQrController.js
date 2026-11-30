@@ -1,7 +1,7 @@
 /**
  * WhatsApp QR Link (unofficial pairing) — isolated controller.
  *
- * Every route here is admin-only and only ever touches rows whose
+ * Any logged-in user links and manages their own numbers; admin sees and manages all. Only ever touches rows whose
  * connection_type = 'qr_link'. The official Cloud API / Coexistence module keeps
  * its own tables, flags and code paths untouched.
  */
@@ -14,6 +14,8 @@ const FEATURE_OFF = {
   code: 'WHATSAPP_QR_DISABLED',
   message: 'WhatsApp QR linking is switched off on this deployment (ENABLE_WHATSAPP_QR=false).'
 };
+
+function isAdmin(req) { return !!req.user && req.user.role === 'admin'; }
 
 function guard(req, res) {
   if (!gateway.isEnabled()) {
@@ -72,7 +74,7 @@ exports.createAccount = async (req, res) => {
       [tenantId, branchId, placeholderId, 'WhatsApp (QR)', label, gateway.ACCOUNT_TYPE, gateway.STATUS.PENDING]
     );
     const account = inserted.rows[0];
-    await gateway.createSessionRow(account.id, tenantId);
+    await gateway.createSessionRow(account.id, tenantId, req.user.id);
 
     // Kick off pairing in the background; the UI polls for the QR.
     gateway.connect(account.id).catch((err) => {
@@ -95,13 +97,16 @@ exports.listAccounts = async (req, res) => {
     const result = await db.query(
       `SELECT a.id, a.label, a.branch_id, a.display_phone_number, a.verified_name,
               a.is_active, a.is_default, a.connection_type, a.qr_status, a.qr_linked_at,
-              a.created_at, s.status AS session_status, s.phone_e164, s.last_seen_at, s.last_error
+              a.created_at, s.status AS session_status, s.phone_e164, s.last_seen_at, s.last_error,
+              s.owner_user_id, ou.name AS owner_name
          FROM whatsapp_accounts a
          LEFT JOIN whatsapp_qr_sessions s ON s.account_id = a.id
+         LEFT JOIN users ou ON ou.id::text = s.owner_user_id::text
         WHERE a.tenant_id::text = $1::text
           AND COALESCE(a.connection_type, 'cloud_api') = $2
+          AND ($3::boolean OR s.owner_user_id::text = $4::text)
         ORDER BY a.id ASC`,
-      [req.user.tenant_id, gateway.ACCOUNT_TYPE]
+      [req.user.tenant_id, gateway.ACCOUNT_TYPE, isAdmin(req), String(req.user.id)]
     );
     res.json({ status: 'success', data: result.rows || [] });
   } catch (err) {
@@ -122,6 +127,16 @@ async function loadOwnedAccount(req, res) {
   if (!account || account.connection_type !== gateway.ACCOUNT_TYPE) {
     res.status(404).json({ status: 'error', message: 'QR WhatsApp number not found' });
     return null;
+  }
+  if (!isAdmin(req)) {
+    const own = await db.query(
+      'SELECT 1 FROM whatsapp_qr_sessions WHERE account_id = $1 AND owner_user_id::text = $2::text',
+      [account.id, String(req.user.id)]
+    );
+    if (own.rows.length === 0) {
+      res.status(404).json({ status: 'error', message: 'QR WhatsApp number not found' });
+      return null;
+    }
   }
   return account;
 }

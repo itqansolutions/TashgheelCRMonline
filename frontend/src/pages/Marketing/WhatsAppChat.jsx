@@ -816,7 +816,7 @@ const WhatsAppChat = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#667781' }}>
                       <span>{activeConv.phone_number}</span>
                       <span>•</span>
-                      <span>From: {activeConv.account_phone_number || 'Default WhatsApp'}</span>
+                      <span>From: {activeConv.account_phone_number || 'Default WhatsApp'}{activeConv.account_owner_name ? ` (${activeConv.account_owner_name})` : ''}</span>
                     </div>
                   </div>
                 </div>

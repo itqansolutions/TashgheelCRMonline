@@ -253,7 +253,7 @@ function App() {
                   <Route
                     path="integrations/whatsapp-qr"
                     element={
-                      <ProtectedRoute allowedRoles={['admin']}>
+                      <ProtectedRoute allowedRoles={['admin', 'manager', 'user', 'employee']}>
                         <WhatsAppQrLink />
                       </ProtectedRoute>
                     }

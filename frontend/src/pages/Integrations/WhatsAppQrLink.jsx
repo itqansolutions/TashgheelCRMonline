@@ -327,6 +327,7 @@ const WhatsAppQrLink = () => {
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <span style={{ fontWeight: 800, fontSize: 13, color: '#0f172a' }}>{acc.label || acc.display_phone_number || `#${acc.id}`}</span>
+                        {acc.owner_name && <span style={{ fontSize: 12, color: '#64748b', marginInlineStart: 8 }}>({acc.owner_name})</span>}
                         <span style={{ background: c.bg, color: c.color, fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999 }}>
                           {copy.status[st] || st}
                         </span>

@@ -931,6 +931,7 @@ exports.sendCampaign = async (req, res) => {
 // @desc    Get all connected WhatsApp accounts for tenant
 // @route   GET /api/whatsapp/accounts
 exports.getWhatsAppAccounts = async (req, res) => {
+  await ensureQrOwnerSchema();
   const tenantId = req.user.tenant_id;
   await ensureWhatsAppTable();
 
@@ -943,8 +944,9 @@ exports.getWhatsAppAccounts = async (req, res) => {
              created_at, updated_at
       FROM whatsapp_accounts
       WHERE tenant_id::text = $1::text
+        AND ($2::boolean OR COALESCE(connection_type, 'cloud_api') <> 'qr_link' OR id::text IN (SELECT account_id::text FROM whatsapp_qr_sessions WHERE owner_user_id::text = $3::text))
       ORDER BY is_default DESC, id ASC
-    `, [tenantId]);
+    `, [tenantId, isAdminUser(req), String(req.user.id)]);
 
     res.json({ status: 'success', data: result.rows || [] });
   } catch (err) {
@@ -1052,9 +1054,18 @@ exports.toggleWhatsAppAccount = async (req, res) => {
 // WHATSAPP CHAT & CONVERSATIONS
 // ===========================================================================
 
+// QR-linked numbers are private to the user who linked them. Admin sees every number.
+// Non-admin: a QR account is visible only when owner_user_id matches. Other types unchanged.
+async function ensureQrOwnerSchema() { try { await require('../services/whatsappQrGateway').ensureSchema(); } catch (e) { console.warn('[WhatsApp] QR owner schema ensure failed', e.message); } }
+function isAdminUser(req) { return req.user && req.user.role === 'admin'; }
+function qrOwnerSql(alias, paramIdx) {
+  return ` AND (COALESCE(${alias}.connection_type, 'cloud_api') <> 'qr_link' OR qs.owner_user_id::text = $${paramIdx}::text)`;
+}
+
 // @desc    Get conversations with search and assignment filtering
 // @route   GET /api/whatsapp/conversations
 exports.getConversations = async (req, res) => {
+  await ensureQrOwnerSchema();
   const tenantId = req.user.tenant_id;
   const userId = req.user.id;
   const { accountId, scope, search } = req.query;
@@ -1070,15 +1081,24 @@ exports.getConversations = async (req, res) => {
         u.name AS assigned_user_name,
         a.display_phone_number AS account_phone_number,
         a.label AS account_label,
+        COALESCE(a.connection_type, 'cloud_api') AS account_connection_type,
+        qs.owner_user_id AS account_owner_user_id,
+        ou.name AS account_owner_name,
         cust.name AS customer_actual_name,
         cust.email AS customer_email
       FROM whatsapp_conversations c
       LEFT JOIN whatsapp_accounts a ON c.account_id::text = a.id::text
+      LEFT JOIN whatsapp_qr_sessions qs ON qs.account_id::text = a.id::text
       LEFT JOIN users u ON c.assigned_user_id::text = u.id::text
+      LEFT JOIN users ou ON qs.owner_user_id::text = ou.id::text
       LEFT JOIN customers cust ON c.customer_id::text = cust.id::text
       WHERE c.tenant_id::text = $1::text
     `;
     const params = [tenantId];
+    if (!isAdminUser(req)) {
+      params.push(userId);
+      query += qrOwnerSql('a', params.length);
+    }
 
     if (accountId && accountId !== 'all') {
       params.push(accountId);
@@ -1129,6 +1149,7 @@ exports.getConversations = async (req, res) => {
 // @desc    Get chronological messages for a conversation
 // @route   GET /api/whatsapp/conversations/:id/messages
 exports.getMessages = async (req, res) => {
+  await ensureQrOwnerSchema();
   const tenantId = req.user.tenant_id;
   const conversationId = req.params.id;
   await ensureWhatsAppTable();
@@ -1140,14 +1161,20 @@ exports.getMessages = async (req, res) => {
         u.name AS assigned_user_name,
         a.display_phone_number AS account_phone_number,
         a.label AS account_label,
+        COALESCE(a.connection_type, 'cloud_api') AS account_connection_type,
+        qs.owner_user_id AS account_owner_user_id,
+        ou.name AS account_owner_name,
         cust.name AS customer_actual_name,
         cust.email AS customer_email
       FROM whatsapp_conversations c
       LEFT JOIN whatsapp_accounts a ON c.account_id::text = a.id::text
+      LEFT JOIN whatsapp_qr_sessions qs ON qs.account_id::text = a.id::text
       LEFT JOIN users u ON c.assigned_user_id::text = u.id::text
+      LEFT JOIN users ou ON qs.owner_user_id::text = ou.id::text
       LEFT JOIN customers cust ON c.customer_id::text = cust.id::text
       WHERE c.id::text = $1::text AND c.tenant_id::text = $2::text AND ($3::boolean=false OR c.branch_id IS NOT DISTINCT FROM $4)
-    `, [conversationId, tenantId,process.env.WHATSAPP_VERIFIED_ONBOARDING==='true',req.branchId?String(req.branchId):null]);
+        AND ($5::boolean OR COALESCE(a.connection_type, 'cloud_api') <> 'qr_link' OR qs.owner_user_id::text = $6::text)
+    `, [conversationId, tenantId,process.env.WHATSAPP_VERIFIED_ONBOARDING==='true',req.branchId?String(req.branchId):null, isAdminUser(req), String(req.user.id)]);
 
     if (convRes.rows.length === 0) {
       return res.status(404).json({ status: 'error', message: 'Conversation not found' });
@@ -1188,6 +1215,7 @@ exports.getMessages = async (req, res) => {
 // @desc    Send direct message or template in conversation
 // @route   POST /api/whatsapp/conversations/:id/messages
 exports.sendMessage = async (req, res) => {
+  await ensureQrOwnerSchema();
   const tenantId = req.user.tenant_id;
   const userId = req.user.id;
   const conversationId = req.params.id;
@@ -1206,9 +1234,11 @@ exports.sendMessage = async (req, res) => {
         s.phone_number_id AS default_phone_id
       FROM whatsapp_conversations c
       LEFT JOIN whatsapp_accounts a ON c.account_id::text = a.id::text
+      LEFT JOIN whatsapp_qr_sessions qs ON qs.account_id::text = a.id::text
       LEFT JOIN whatsapp_settings s ON c.tenant_id::text = s.tenant_id::text
       WHERE c.id::text = $1::text AND c.tenant_id::text = $2::text
-    `, [conversationId, tenantId]);
+        AND ($3::boolean OR COALESCE(a.connection_type, 'cloud_api') <> 'qr_link' OR qs.owner_user_id::text = $4::text)
+    `, [conversationId, tenantId, isAdminUser(req), String(userId)]);
 
     if (convRes.rows.length === 0) {
       return res.status(404).json({ status: 'error', message: 'Conversation not found' });
@@ -1388,6 +1418,7 @@ exports.sendMessage = async (req, res) => {
 // @desc    Start a new chat thread (creates conversation & optionally dispatches first message)
 // @route   POST /api/whatsapp/conversations/start
 exports.startNewChat = async (req, res) => {
+  await ensureQrOwnerSchema();
   const tenantId = req.user.tenant_id;
   const userId = req.user.id;
   const {
@@ -1415,6 +1446,7 @@ exports.startNewChat = async (req, res) => {
         SELECT id FROM whatsapp_accounts
         WHERE tenant_id::text = $1::text AND is_active = TRUE
           AND NOT (COALESCE(connection_type, 'cloud_api') = 'coexistence' AND coexistence_status = 'disconnected')
+          AND (COALESCE(connection_type, 'cloud_api') <> 'qr_link')
         ORDER BY is_default DESC, id ASC LIMIT 1
       `, [tenantId]);
       if (aRes.rows.length > 0) resolvedAccountId = aRes.rows[0].id;
@@ -1428,6 +1460,10 @@ exports.startNewChat = async (req, res) => {
         WHERE id = $1 AND tenant_id::text = $2::text
       `, [resolvedAccountId, tenantId]);
       const stRow = stRes.rows[0];
+      if (stRow && stRow.connection_type === 'qr_link' && !isAdminUser(req)) {
+        const own = await db.query('SELECT 1 FROM whatsapp_qr_sessions WHERE account_id::text = $1::text AND owner_user_id::text = $2::text', [String(resolvedAccountId), String(userId)]);
+        if (own.rows.length === 0) return res.status(403).json({ status: 'error', code: 'QR_NOT_OWNER', message: 'This WhatsApp number belongs to another user.' });
+      }
       if (stRow && stRow.connection_type === 'coexistence' && stRow.coexistence_status === 'disconnected') {
         return res.status(400).json({
           status: 'error',

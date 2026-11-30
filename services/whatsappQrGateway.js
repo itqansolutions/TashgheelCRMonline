@@ -78,6 +78,8 @@ async function ensureSchema() {
           PRIMARY KEY (account_id, category, key_id)
         )
       `);
+      // Per-user ownership of a linked number (no change to whatsapp_accounts).
+      await client.query('ALTER TABLE whatsapp_qr_sessions ADD COLUMN IF NOT EXISTS owner_user_id INTEGER');
       const accountsTable = await client.query("SELECT to_regclass('public.whatsapp_accounts') AS t");
       if (accountsTable.rows[0] && accountsTable.rows[0].t) {
         await client.query('ALTER TABLE whatsapp_accounts ADD COLUMN IF NOT EXISTS qr_status VARCHAR(30)');
@@ -587,13 +589,14 @@ async function statusFor(accountId) {
   };
 }
 
-async function createSessionRow(accountId, tenantId) {
+async function createSessionRow(accountId, tenantId, ownerUserId) {
   await ensureSchema();
+  const owner = Number.isInteger(Number(ownerUserId)) && ownerUserId !== null && ownerUserId !== undefined ? Number(ownerUserId) : null;
   await db.query(
-    `INSERT INTO whatsapp_qr_sessions (account_id, tenant_id, status)
-     VALUES ($1, $2, $3)
+    `INSERT INTO whatsapp_qr_sessions (account_id, tenant_id, status, owner_user_id)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (account_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, updated_at = NOW()`,
-    [Number(accountId), tenantId, STATUS.PENDING]
+    [Number(accountId), tenantId, STATUS.PENDING, owner]
   );
 }
 
