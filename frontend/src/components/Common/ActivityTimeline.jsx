@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { formatDistanceToNow } from 'date-fns';
+import { ar as arLocale } from 'date-fns/locale';
 import {
     Filter, Plus, X, Phone, MessageSquare, Users,
     Mail, Bell, Home, FileText, CheckCircle, Edit,
@@ -91,6 +92,16 @@ const getBulletColors = (action) => {
 // ── ActivityTimeline component ─────────────────────────────────────────────
 const ActivityTimeline = ({ entityType, entityId, canLog = true, onActivityCreated }) => {
     const { t, isRTL } = useLanguage();
+    const localizeActivityMessage = (msg) => {
+        if (!isRTL || typeof msg !== 'string') return msg;
+        const ent = { Customer: 'عميل', Deal: 'صفقة', Task: 'مهمة', Unit: 'وحدة', Owner: 'مالك', Contract: 'عقد', Reservation: 'حجز' };
+        const act = { task: 'مهمة', call: 'مكالمة', note: 'ملاحظة', meeting: 'اجتماع', whatsapp: 'واتساب', follow_up: 'متابعة' };
+        let m = msg.match(/^(Created|Updated|Deleted) (\w+)$/);
+        if (m) return `${{ Created: 'تم إنشاء', Updated: 'تم تعديل', Deleted: 'تم حذف' }[m[1]]} ${ent[m[2]] || m[2]}`;
+        m = msg.match(/^Performed action: (.+)$/);
+        if (m) return `تم تنفيذ إجراء: ${act[m[1]] || m[1]}`;
+        return msg;
+    };
     const [activities, setActivities]   = useState([]);
     const [loading, setLoading]         = useState(true);
     const [filter, setFilter]           = useState('all');
@@ -285,7 +296,7 @@ const ActivityTimeline = ({ entityType, entityId, canLog = true, onActivityCreat
                         <option value="called">📞 {t('customers.calls', 'Calls')}</option>
                         <option value="whatsapp">💬 {t('customers.whatsapp', 'WhatsApp')}</option>
                         <option value="meeting">🤝 {t('customers.meetings', 'Meetings')}</option>
-                        <option value="task">📋 {t('deals.tasks', t('common.tasks', 'Tasks'))}</option>
+                        <option value="task">📋 {isRTL ? 'المهام' : 'Tasks'}</option>
                         <option value="follow_up">🔔 {t('customers.followUps', 'Follow-Ups')}</option>
                         <option value="note">📝 {t('customers.notesFilter', 'Notes')}</option>
                     </select>
@@ -604,7 +615,7 @@ const ActivityTimeline = ({ entityType, entityId, canLog = true, onActivityCreat
                                             }}>
                                                 {(activity.user_name || 'S')[0].toUpperCase()}
                                             </div>
-                                            {activity.user_name || 'System'}
+                                            {activity.user_name || (isRTL ? 'النظام' : 'System')}
                                         </div>
                                         <div style={{
                                             display: 'flex', alignItems: 'center', gap: '4px',
@@ -612,14 +623,14 @@ const ActivityTimeline = ({ entityType, entityId, canLog = true, onActivityCreat
                                         }}>
                                             <Clock size={11} />
                                             <span className="num-en" title={new Date(activity.created_at).toLocaleString('en-GB')}>
-                                                {formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}
+                                                {formatDistanceToNow(new Date(activity.created_at), { addSuffix: true, locale: isRTL ? arLocale : undefined })}
                                             </span>
                                         </div>
                                     </div>
 
                                     {/* Message */}
                                     <div style={{ fontSize: '13px', color: '#334155', fontWeight: '600', lineHeight: '1.5' }}>
-                                        {activity.formatted_message}
+                                        {localizeActivityMessage(activity.formatted_message)}
                                     </div>
 
                                     {/* Scheduled Follow-up / Reminder Box */}
@@ -685,7 +696,7 @@ const ActivityTimeline = ({ entityType, entityId, canLog = true, onActivityCreat
                                                             </span>
                                                         </span>
                                                         <span style={{ fontSize: '11px', color: '#64748b' }}>
-                                                            ({formatDistanceToNow(schedDate, { addSuffix: true })})
+                                                            ({formatDistanceToNow(schedDate, { addSuffix: true, locale: isRTL ? arLocale : undefined })})
                                                         </span>
                                                     </div>
 
