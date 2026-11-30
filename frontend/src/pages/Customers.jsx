@@ -1183,7 +1183,7 @@ const Customers = ({ mode = 'customers' }) => {
               </div>
 
               {/* SECTION 2: LEAD INFORMATION */}
-              <div className={`customer-form-section ${expandedSections.lead ? 'expanded' : 'collapsed'}`}>
+              <div style={ownersMode ? { display: 'none' } : undefined} className={`customer-form-section ${expandedSections.lead ? 'expanded' : 'collapsed'}`}>
                 <button
                   type="button"
                   className="customer-form-section-header"
@@ -1277,7 +1277,7 @@ const Customers = ({ mode = 'customers' }) => {
 
               {/* SECTION 3: PROPERTY REQUIREMENTS (REAL ESTATE ONLY) */}
               {isRealEstate && (
-                <div className={`customer-form-section ${expandedSections.property ? 'expanded' : 'collapsed'}`}>
+                <div style={ownersMode ? { display: 'none' } : undefined} className={`customer-form-section ${expandedSections.property ? 'expanded' : 'collapsed'}`}>
                   <button
                     type="button"
                     className="customer-form-section-header"
