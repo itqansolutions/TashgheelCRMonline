@@ -4,6 +4,7 @@ const path = require('path');
 const { countUnitLinks } = require('../services/reDeletionGuard');
 const { logDelete } = require('../services/loggerService');
 const accessScopeService = require('../services/accessScopeService');
+const { unitCodeKey } = require('../utils/duplicateKeys');
 
 // Unit dedication visibility (Ali 2026-11-25, permissions package item 2):
 // a unit dedicated to an employee (re_units.assigned_to set) is visible only to that
@@ -57,6 +58,42 @@ async function responsibleUserInvalid(rawId, tenantId) {
     const r = await db.query('SELECT 1 FROM users WHERE id::text = $1::text AND tenant_id::text = $2::text LIMIT 1', [v, String(tenantId)]);
     return r.rows.length === 0;
 }
+
+// Duplicate unit-code guard (Ali 2026-11-30: "same for the unit, we identify it by
+// its code"). The unit number is the unit's code; two units with the same code in
+// the same project are the same unit. Different projects may reuse a number.
+async function resolveProjectName(queryable, projectId) {
+    if (!projectId) return null;
+    try {
+        const r = await queryable.query('SELECT name FROM re_projects WHERE id::text = $1::text', [String(projectId)]);
+        return r.rows.length ? r.rows[0].name : null;
+    } catch (_) { return null; }
+}
+
+async function findUnitByCodeKey(queryable, tenantId, projectLabel, unitNumber, excludeId = null) {
+    const key = unitCodeKey(projectLabel, unitNumber);
+    if (!key) return null;
+    const r = await queryable.query(
+        `SELECT ru.id, ru.unit_number, ru.name, COALESCE(p.name, ru.project_name, '') AS project_name
+           FROM re_units ru
+           LEFT JOIN re_projects p ON p.id = ru.project_id AND p.tenant_id::text = ru.tenant_id::text
+          WHERE ru.tenant_id::text = $1::text`,
+        [String(tenantId)]
+    );
+    for (const row of r.rows) {
+        if (excludeId !== null && String(row.id) === String(excludeId)) continue;
+        if (unitCodeKey(row.project_name, row.unit_number) === key) return row;
+    }
+    return null;
+}
+
+const duplicateUnitResponse = (res, existing) => res.status(409).json({
+    status: 'error',
+    code: 'DUPLICATE_UNIT_CODE',
+    message: `A unit with this code already exists in ${existing.project_name || 'the same project'} (${existing.unit_number}). Open that unit instead of adding a new one.`,
+    message_ar: `في وحدة مسجلة بالفعل بنفس الكود (${existing.unit_number}${existing.project_name ? ' في ' + existing.project_name : ''}). افتح الوحدة الموجودة بدل ما تضيف وحدة جديدة.`,
+    data: { existing_id: existing.id, existing_unit_number: existing.unit_number, existing_project: existing.project_name }
+});
 
 exports.getUnits = async (req, res) => {
     const tenant_id = req.user?.tenant_id ? String(req.user.tenant_id) : null;
@@ -188,6 +225,12 @@ exports.createUnit = async (req, res) => {
             const pRes = await db.query('SELECT name FROM re_projects WHERE id::text = $1::text', [cleanProjId]);
             if (pRes.rows.length > 0) finalProjectName = pRes.rows[0].name;
         } catch (e) {}
+    }
+
+    // Duplicate unit-code guard: the unit number identifies the unit inside its project.
+    if (unitCodeKey(finalProjectName, unit_number)) {
+        const existingUnit = await findUnitByCodeKey(db, tenant_id, finalProjectName, unit_number);
+        if (existingUnit) return duplicateUnitResponse(res, existingUnit);
     }
 
     const insertParams = [
@@ -353,8 +396,26 @@ exports.bulkImportUnits = async (req, res) => {
         return Number.isFinite(n) ? n : NaN;
     };
 
+    // Existing unit codes (tenant-wide) so a repeated code is skipped, not duplicated.
+    let existingUnitKeys = new Set();
+    try {
+        const unitKeyRes = await db.query(
+            `SELECT ru.unit_number, COALESCE(p.name, ru.project_name, '') AS project_name
+               FROM re_units ru
+               LEFT JOIN re_projects p ON p.id = ru.project_id AND p.tenant_id::text = ru.tenant_id::text
+              WHERE ru.tenant_id::text = $1::text`,
+            [tenant_id]
+        );
+        existingUnitKeys = new Set(unitKeyRes.rows.map(r => unitCodeKey(r.project_name, r.unit_number)).filter(Boolean));
+    } catch (unitKeyErr) {
+        console.error('[Bulk Import Unit Key Lookup Error]', unitKeyErr.message);
+        return res.status(500).json({ status: 'error', message: 'Could not load existing units to check for duplicates.' });
+    }
+
     const created = [];
     const errors = [];
+    const skippedDuplicates = [];
+    const seenUnitKeys = new Set();
 
     for (let i = 0; i < rows.length; i++) {
         const raw = rows[i] || {};
@@ -456,6 +517,17 @@ exports.bulkImportUnits = async (req, res) => {
                 responsible_person_id = String(emp.id);
             }
 
+            const rowUnitKey = unitCodeKey(project_name, unit_number);
+            if (rowUnitKey && (existingUnitKeys.has(rowUnitKey) || seenUnitKeys.has(rowUnitKey))) {
+                skippedDuplicates.push({
+                    row: rowNo,
+                    unit_number,
+                    project: project_name,
+                    reason: existingUnitKeys.has(rowUnitKey) ? 'unit_code_exists' : 'unit_code_in_file'
+                });
+                continue;
+            }
+
             const insertSql = `
                 INSERT INTO re_units (
                     tenant_id, branch_id, name, project_name, unit_number, type, floor, area_sqm, price,
@@ -474,6 +546,7 @@ exports.bulkImportUnits = async (req, res) => {
             // assigned employee's task queue. Assignment itself is stored as usual.
             const result = await db.query(insertSql, insertParams);
             const newUnit = result.rows[0];
+            if (rowUnitKey) seenUnitKeys.add(rowUnitKey);
             created.push({ row: rowNo, id: newUnit.id, unit_number: newUnit.unit_number });
         } catch (rowErr) {
             console.error(`[Bulk Import Row ${rowNo} Error]`, rowErr.message);
@@ -487,8 +560,10 @@ exports.bulkImportUnits = async (req, res) => {
             total: rows.length,
             created_count: created.length,
             error_count: errors.length,
+            duplicate_count: skippedDuplicates.length,
             created,
-            errors
+            errors,
+            skipped_duplicates: skippedDuplicates
         }
     });
 };
@@ -668,6 +743,25 @@ exports.updateUnit = async (req, res) => {
             return res.status(404).json({ status: 'error', message: 'Unit not found or unauthorized' });
         }
         const oldUnit = lockRes.rows[0];
+
+        // Duplicate unit-code guard on edit: re-check when the code or the project changes.
+        if (req.body.hasOwnProperty('unit_number') || req.body.hasOwnProperty('project_id') || req.body.hasOwnProperty('project_name')) {
+            const effectiveNumber = req.body.hasOwnProperty('unit_number') ? req.body.unit_number : oldUnit.unit_number;
+            let effectiveProject = req.body.hasOwnProperty('project_name') ? req.body.project_name : null;
+            if (req.body.hasOwnProperty('project_id')) {
+                const linkedName = await resolveProjectName(client, req.body.project_id);
+                if (linkedName) effectiveProject = linkedName;
+            } else if (effectiveProject === null) {
+                const currentLinked = await resolveProjectName(client, oldUnit.project_id);
+                effectiveProject = currentLinked || oldUnit.project_name;
+            }
+            const duplicateUnit = await findUnitByCodeKey(client, tenant_id, effectiveProject, effectiveNumber, id);
+            if (duplicateUnit) {
+                await client.query('ROLLBACK');
+                return duplicateUnitResponse(res, duplicateUnit);
+            }
+        }
+
         const events = [];
         const priceEvent = unitEvents.buildPriceEvent(oldUnit, req.body);
         if (priceEvent) events.push(priceEvent);

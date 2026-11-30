@@ -9,7 +9,7 @@ async function dealFileReadPredicate(user, paramIndex) {
   if (!(await checkDealPermission(user.id, user.tenant_id, 'deal.view', user.role))) {
     return { allowed: false, sql: "LOWER(COALESCE(linked_type, '')) <> 'deal'", params: [] };
   }
-  const scope = await require('../services/accessScopeService').buildScopePredicate({user,tableAlias:'deals',assigneeCol:'assigned_to',paramIndex});
+  const scope = await require('../services/accessScopeService').buildScopePredicate({user,tableAlias:'deals',assigneeCol:'assigned_to',paramIndex, includeUnassigned: true});
   const extra = scope.sql && scope.sql !== '1=1' ? ` AND ${scope.sql}` : '';
   return {
     allowed: true,

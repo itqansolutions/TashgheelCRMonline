@@ -239,7 +239,7 @@ exports.getDeals = async (req, res) => {
       user: req.user,
       tableAlias: 'd',
       assigneeCol: 'assigned_to',
-      paramIndex: 3
+      paramIndex: 3, includeUnassigned: true
     });
 
     let whereClause = `d.tenant_id::text = $1::text AND ($2::text IS NULL OR d.branch_id::text = $2::text OR d.branch_id IS NULL)`;
@@ -371,7 +371,7 @@ exports.getDealById = async (req, res) => {
       user: req.user,
       tableAlias: 'd',
       assigneeCol: 'assigned_to',
-      paramIndex: 4
+      paramIndex: 4, includeUnassigned: true
     });
 
     let whereClause = `d.id = $1 AND d.tenant_id::text = $2::text AND ($3::text IS NULL OR d.branch_id::text = $3::text OR d.branch_id IS NULL)`;
@@ -769,7 +769,7 @@ exports.updateDeal = async (req, res) => {
       user: req.user,
       tableAlias: 'deals',
       assigneeCol: 'assigned_to',
-      paramIndex: 4
+      paramIndex: 4, includeUnassigned: true
     });
     let oldWhere = 'id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL OR branch_id::text = $3::text OR branch_id IS NULL)';
     const oldParams = [req.params.id, tenant_id, branch_id];
@@ -1207,7 +1207,7 @@ exports.updateDealStatus = async (req, res) => {
       user: req.user,
       tableAlias: 'deals',
       assigneeCol: 'assigned_to',
-      paramIndex: 4
+      paramIndex: 4, includeUnassigned: true
     });
     let lockWhere = 'id::text = $1::text AND tenant_id::text = $2::text AND ($3::text IS NULL OR branch_id::text = $3::text OR branch_id IS NULL)';
     const lockParams = [req.params.id, tenant_id, branch_id];
@@ -1516,7 +1516,7 @@ exports.reserveDealUnit = async (req, res) => {
       user: req.user,
       tableAlias: 'deals',
       assigneeCol: 'assigned_to',
-      paramIndex: 4
+      paramIndex: 4, includeUnassigned: true
     });
     let chkWhere = 'id::text = $1::text AND tenant_id::text = $2::text AND ($3::text IS NULL OR branch_id::text = $3::text OR branch_id IS NULL)';
     const chkParams = [req.params.id, tenant_id, branch_id];
@@ -1668,7 +1668,7 @@ exports.cancelDealReservation = async (req, res) => {
   const client = db.connect ? await db.connect() : await db.pool.connect();
   try {
     await client.query('BEGIN');
-    const scope = await accessScopeService.buildScopePredicate({ user: req.user, tableAlias: 'deals', assigneeCol: 'assigned_to', paramIndex: 4 });
+    const scope = await accessScopeService.buildScopePredicate({ user: req.user, tableAlias: 'deals', assigneeCol: 'assigned_to', paramIndex: 4, includeUnassigned: true });
     let chkWhere = 'id::text = $1::text AND tenant_id::text = $2::text AND ($3::text IS NULL OR branch_id::text = $3::text OR branch_id IS NULL)';
     const chkParams = [req.params.id, tenant_id, branch_id];
     if (scope.sql && scope.sql !== '1=1') { chkWhere += ` AND ${scope.sql}`; chkParams.push(...scope.params); }
@@ -1753,7 +1753,7 @@ exports.extendDealReservation = async (req, res) => {
       user: req.user,
       tableAlias: 'deals',
       assigneeCol: 'assigned_to',
-      paramIndex: 4
+      paramIndex: 4, includeUnassigned: true
     });
     let chkWhere = 'id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL OR branch_id::text = $3::text OR branch_id IS NULL)';
     const chkParams = [req.params.id, tenant_id, branch_id];

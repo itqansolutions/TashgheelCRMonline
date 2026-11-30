@@ -160,7 +160,7 @@ exports.getActivities = async (req, res) => {
             user: req.user,
             tableAlias: 'deals',
             assigneeCol: 'assigned_to',
-            paramIndex: 3
+            paramIndex: 3, includeUnassigned: true
         });
         let dealWhere = 'id::text = $1::text AND tenant_id::text = $2::text';
         const dealParams = [entity_id, tenant_id];
@@ -297,7 +297,7 @@ exports.createActivity = async (req, res) => {
                 user: req.user,
                 tableAlias: 'deals',
                 assigneeCol: 'assigned_to',
-                paramIndex: 3
+                paramIndex: 3, includeUnassigned: true
             });
             let dealWhere = 'id::text = $1::text AND tenant_id::text = $2::text';
             const dealParams = [entity_id, tenant_id];
@@ -463,7 +463,7 @@ exports.updateReminder = async (req, res) => {
             if (!(await checkDealPermission(req.user.id, tenant_id, 'deal.log_activity', req.user.role))) {
                 return res.status(403).json({status:'error', code:'PERMISSION_DENIED', required_permission:'deal.log_activity', message:'Permission denied: "deal.log_activity" is required to update deal reminders.'});
             }
-            const scope = await require('../services/accessScopeService').buildScopePredicate({user:req.user, tableAlias:'deals', assigneeCol:'assigned_to', paramIndex:3});
+            const scope = await require('../services/accessScopeService').buildScopePredicate({user:req.user, tableAlias:'deals', assigneeCol:'assigned_to', paramIndex:3, includeUnassigned: true});
             const params = [act.entity_id, tenant_id];
             let where = 'id::text = $1::text AND tenant_id::text = $2::text';
             if (scope.sql && scope.sql !== '1=1') { where += ` AND ${scope.sql}`; params.push(...scope.params); }

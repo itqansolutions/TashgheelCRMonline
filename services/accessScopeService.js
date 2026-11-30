@@ -74,7 +74,8 @@ class AccessScopeService {
     tableAlias = 'c',
     assigneeCol = 'assigned_to',
     paramIndex = 1,
-    teamCol
+    teamCol,
+    includeUnassigned = false
   }) {
     // Deals carry an optional owning team. Rows owned by a team are visible to
     // that team's members, supervising manager and leader, in addition to the
@@ -82,6 +83,20 @@ class AccessScopeService {
     if (teamCol === undefined) {
       teamCol = (assigneeCol === 'assigned_to' && (tableAlias === 'd' || tableAlias === 'deals')) ? 'assigned_team_id' : null;
     }
+    // Ali 2026-11-30: a record with no employee and no team is a shared queue item.
+    // Callers that show "unassigned" records opt in with includeUnassigned so every
+    // user allowed on that screen sees them, while assigned records keep the usual
+    // ownership rules. Admin above is already unrestricted.
+    const finish = (result) => {
+      if (!includeUnassigned) return result;
+      const col = tableAlias ? `${tableAlias}.${assigneeCol}` : assigneeCol;
+      const teamExpression = teamCol ? (tableAlias ? `${tableAlias}.${teamCol}` : teamCol) : null;
+      const unassignedSql = teamExpression
+        ? `((${col} IS NULL OR ${col}::text = '') AND ${teamExpression} IS NULL)`
+        : `(${col} IS NULL OR ${col}::text = '')`;
+      return { sql: `(${result.sql} OR ${unassignedSql})`, params: result.params, nextParamIndex: result.nextParamIndex };
+    };
+
     if (!user || user.role === 'admin') {
       return { sql: '1=1', params: [], nextParamIndex: paramIndex };
     }
@@ -104,7 +119,7 @@ class AccessScopeService {
 
       const params = [String(user.id), accessibleDeptIds, String(user.tenant_id)];
       const withMembers = this._withManagedMembers({ sql, params, nextParamIndex: paramIndex + 3 }, { user, tableAlias, assigneeCol });
-      return this._withTeam(withMembers, { user, tableAlias, teamCol });
+      return finish(this._withTeam(withMembers, { user, tableAlias, teamCol }));
     }
 
     // Regular Employee: Strictly own assigned records (+ team members' records for sales-team managers/leaders)
@@ -113,7 +128,7 @@ class AccessScopeService {
     const sql = `(${col}::text = $${p1}::text)`;
     const params = [String(user.id)];
     const withMembers = this._withManagedMembers({ sql, params, nextParamIndex: paramIndex + 1 }, { user, tableAlias, assigneeCol });
-    return this._withTeam(withMembers, { user, tableAlias, teamCol });
+    return finish(this._withTeam(withMembers, { user, tableAlias, teamCol }));
   }
 
   // Sales-team manager/leader visibility: records personally assigned to members of

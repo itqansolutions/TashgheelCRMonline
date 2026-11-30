@@ -1,4 +1,5 @@
 const { isValidCustomerEmail } = require('../utils/customerValidation');
+const { phoneMatchKey } = require('../utils/duplicateKeys');
 const db = require('../config/db');
 const accessScopeService = require('../services/accessScopeService');
 const notificationService = require('../services/notificationService');
@@ -30,7 +31,8 @@ const canAccessCustomerScoped = async (user, tenantId, branchId, customerId) => 
     user,
     tableAlias: 'c',
     assigneeCol: 'assigned_to',
-    paramIndex: 4
+    paramIndex: 4,
+    includeUnassigned: true
   });
   if (!scope.sql || scope.sql === '1=1') return true;
   const r = await db.query(
@@ -38,6 +40,38 @@ const canAccessCustomerScoped = async (user, tenantId, branchId, customerId) => 
     [String(customerId), String(tenantId), String(branchId), ...scope.params]
   );
   return r.rows.length > 0;
+};
+
+// Duplicate customer guard (Ali 2026-11-30: "the customer must not be added twice,
+// and we identify him by his phone number"). Two numbers that differ only in
+// formatting or country-code prefix count as the same customer.
+const findCustomerByPhoneKey = async (tenantId, key, excludeId = null) => {
+  if (!key) return null;
+  const r = await db.query(
+    `SELECT id, name, phone, branch_id FROM customers
+      WHERE tenant_id::text = $1::text AND phone IS NOT NULL AND phone::text <> ''`,
+    [String(tenantId)]
+  );
+  for (const row of r.rows) {
+    if (excludeId !== null && String(row.id) === String(excludeId)) continue;
+    if (phoneMatchKey(row.phone) === key) return row;
+  }
+  return null;
+};
+
+const duplicateCustomerResponse = (res, existing, branchId = null) => {
+  const sameBranch = !existing.branch_id || !branchId || String(existing.branch_id) === String(branchId);
+  return res.status(409).json({
+    status: 'error',
+    code: 'DUPLICATE_CUSTOMER_PHONE',
+    message: sameBranch
+      ? `A customer with this phone number already exists (${existing.name}). Open that record instead of adding a new one.`
+      : `This phone number is already registered to a customer in another branch (${existing.name}). Ask an admin before adding a second record.`,
+    message_ar: sameBranch
+      ? `في عميل مسجل بالفعل بنفس رقم التليفون (${existing.name}). افتح العميل الموجود بدل ما تضيف عميل جديد.`
+      : `الرقم ده مسجل بالفعل لعميل في فرع تاني (${existing.name}). راجع الأدمن قبل ما تضيف سجل جديد.`,
+    data: { existing_id: existing.id, existing_name: existing.name, existing_phone: existing.phone, same_branch: sameBranch }
+  });
 };
 
 // Ensure customer columns exist to prevent missing-column 500 crashes
@@ -171,7 +205,8 @@ exports.getCustomers = async (req, res) => {
     user: req.user,
     tableAlias: 'c',
     assigneeCol: 'assigned_to',
-    paramIndex: paramIdx
+    paramIndex: paramIdx,
+    includeUnassigned: true
   });
   const visibilityMode = await getCustomerVisibilityMode(tenant_id);
   if (visibilityMode !== 'shared' && scope.sql && scope.sql !== '1=1') {
@@ -335,6 +370,13 @@ exports.createCustomer = async (req, res) => {
       }
     }
 
+    // Duplicate customer guard: the phone number identifies the customer.
+    const newPhoneKey = phoneMatchKey(phone);
+    if (newPhoneKey) {
+      const existingByPhone = await findCustomerByPhoneKey(tenant_id, newPhoneKey);
+      if (existingByPhone) return duplicateCustomerResponse(res, existingByPhone, branch_id);
+    }
+
     const result = await db.query(
       `INSERT INTO customers (
         name, company_name, email, phone, address, source_id, assigned_to, manager_id, status, tenant_id, branch_id,
@@ -487,8 +529,7 @@ exports.bulkImportCustomers = async (req, res) => {
       if (u.name) userByNameOrEmail.set(bulkNormName(u.name), u);
       if (u.email) userByNameOrEmail.set(bulkNormName(u.email), u);
     });
-    const normPhone = (v) => String(v || '').replace(/[^0-9+]/g, '');
-    const existingPhones = new Set(existingRes.rows.map(r => normPhone(r.phone)).filter(Boolean));
+    const existingPhones = new Set(existingRes.rows.map(r => phoneMatchKey(r.phone)).filter(Boolean));
     const existingEmails = new Set(existingRes.rows.map(r => bulkNormName(r.email)).filter(Boolean));
     const seenPhones = new Set();
     const seenEmails = new Set();
@@ -522,7 +563,7 @@ exports.bulkImportCustomers = async (req, res) => {
         const phone = str(raw.phone) || null;
 
         // Duplicate guard: same phone or email already in the CRM, or repeated in the file.
-        const np = normPhone(phone), ne = bulkNormName(email);
+        const np = phoneMatchKey(phone), ne = bulkNormName(email);
         if (np && (existingPhones.has(np) || seenPhones.has(np))) {
           skippedDuplicates.push({ row: rowNo, name, reason: 'phone' }); continue;
         }
@@ -653,6 +694,15 @@ exports.updateCustomer = async (req, res) => {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized for this branch' });
     }
     const oldData = oldResult.rows[0];
+
+    // Duplicate customer guard on edit: the phone number identifies the customer.
+    if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
+      const editedPhoneKey = phoneMatchKey(phone);
+      if (editedPhoneKey) {
+        const existingByPhone = await findCustomerByPhoneKey(tenant_id, editedPhoneKey, oldData.id);
+        if (existingByPhone) return duplicateCustomerResponse(res, existingByPhone, oldData.branch_id);
+      }
+    }
 
     // 🔥 DEFINITIVE SANITIZATION: Prevent SQL Syntax errors on Empty Strings
     const cleanSourceId = (source_id && source_id !== '') ? parseInt(source_id) : null;

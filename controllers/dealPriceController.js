@@ -12,7 +12,7 @@ const send = (res, err) => {
 exports.getPriceHistory = async (req, res) => {
   try {
     const accessScopeService = require('../services/accessScopeService');
-    const scope = await accessScopeService.buildScopePredicate({ user: req.user, tableAlias: 'deals', assigneeCol: 'assigned_to', paramIndex: 3 });
+    const scope = await accessScopeService.buildScopePredicate({ user: req.user, tableAlias: 'deals', assigneeCol: 'assigned_to', paramIndex: 3, includeUnassigned: true });
     let sql = 'SELECT id FROM deals WHERE id::text = $1::text AND tenant_id::text = $2::text';
     const params = [req.params.id, String(req.user.tenant_id)];
     if (scope.sql && scope.sql !== '1=1') { sql += ` AND ${scope.sql}`; params.push(...scope.params); }

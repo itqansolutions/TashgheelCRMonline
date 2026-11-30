@@ -90,7 +90,7 @@ function secureUploads(uploadsDir) {
         if (!(await checkDealPermission(user.id,user.tenant_id,'deal.view',user.role))) {
           return res.status(403).json({status:'error',code:'PERMISSION_DENIED',message:'Access denied.'});
         }
-        const scope = await require('../services/accessScopeService').buildScopePredicate({user,tableAlias:'deals',assigneeCol:'assigned_to',paramIndex:3});
+        const scope = await require('../services/accessScopeService').buildScopePredicate({user,tableAlias:'deals',assigneeCol:'assigned_to',paramIndex:3, includeUnassigned: true});
         const params = [attachmentRecord.linked_id,user.tenant_id];
         let where = 'id::text = $1::text AND tenant_id::text = $2::text';
         if (scope.sql && scope.sql !== '1=1') { where += ` AND ${scope.sql}`; params.push(...scope.params); }

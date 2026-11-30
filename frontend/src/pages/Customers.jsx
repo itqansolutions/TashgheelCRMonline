@@ -415,7 +415,8 @@ const Customers = () => {
       fetchCustomers(false); // Refresh list without full loading spinner
       setIsModalOpen(false);
     } catch (err) {
-      toast.error(err.response?.data?.message || t('common.errorOccurred', 'Something went wrong, please try again'));
+      const serverMessage = err.response?.data?.message_ar || err.response?.data?.message;
+      toast.error(serverMessage || t('common.errorOccurred', 'Something went wrong, please try again'));
     }
   };
 

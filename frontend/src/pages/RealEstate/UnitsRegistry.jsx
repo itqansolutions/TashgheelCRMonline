@@ -737,7 +737,8 @@ const UnitsRegistry = () => {
             setPriceDisplay('');
             fetchUnits();
         } catch (err) {
-            toast.error(err.response?.data?.message || t('realEstate.unitsRegistry.toastAddUnitError'));
+            const serverMessage = err.response?.data?.message_ar || err.response?.data?.message;
+            toast.error(serverMessage || t('realEstate.unitsRegistry.toastAddUnitError'));
         } finally {
             setUploadingUnitPhotos(false);
         }
@@ -984,10 +985,12 @@ const UnitsRegistry = () => {
                 }
             }
 
+            const skippedDuplicates = data.skipped_duplicates || [];
             setImportResult({
                 total: data.total ?? importRows.length,
                 created: createdList,
                 errors: rowErrors,
+                skippedDuplicates,
                 photoUnitsDone,
                 photoFilesDone,
                 photoFailedUnits,
@@ -997,6 +1000,9 @@ const UnitsRegistry = () => {
             if (createdList.length > 0) {
                 toast.success(text(`تم تسجيل ${createdList.length} وحدة`, `${createdList.length} units registered`));
                 fetchUnits();
+            }
+            if (skippedDuplicates.length > 0) {
+                toast(text(`${skippedDuplicates.length} صف اتخطى لأنه مكرر (نفس كود الوحدة في نفس المشروع)`, `${skippedDuplicates.length} rows skipped as duplicates (same unit code in the same project)`), { icon: '⚠️', duration: 6000 });
             }
             if (rowErrors.length > 0) {
                 toast.error(text(`${rowErrors.length} صف فشل، راجع التفاصيل بالأسفل`, `${rowErrors.length} rows failed, see details below`));
@@ -3209,6 +3215,12 @@ const UnitsRegistry = () => {
                                 <div style={{ fontWeight: 900, color: 'var(--text-main)', marginBottom: 10, fontSize: 15 }}>{text('نتيجة الاستيراد', 'Import result')}</div>
                                 <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
                                     <div style={{ color: '#166534', fontWeight: 800 }}>✅ {text(`تم تسجيل ${importResult.created.length} وحدة من ${importResult.total}`, `Registered ${importResult.created.length} of ${importResult.total} units`)}</div>
+                                    {(importResult.skippedDuplicates || []).length > 0 && (
+                                        <div style={{ color: '#b45309' }}>
+                                            ⚠️ {text(`صفوف اتخطت لأنها مكررة (${importResult.skippedDuplicates.length}) — نفس كود الوحدة موجود بالفعل في نفس المشروع أو متكرر جوه الملف: `, `Rows skipped as duplicates (${importResult.skippedDuplicates.length}) — same unit code already exists in the same project or repeats inside the file: `)}
+                                            {importResult.skippedDuplicates.slice(0, 10).map(d => `${d.unit_number || ''}${d.project ? ' / ' + d.project : ''} (${text('صف', 'row')} ${d.row})`).join('، ')}{importResult.skippedDuplicates.length > 10 ? '…' : ''}
+                                        </div>
+                                    )}
                                     {importResult.photoUnitsDone > 0 && <div style={{ color: '#166534' }}>📷 {text(`تم رفع ${importResult.photoFilesDone} صورة لـ ${importResult.photoUnitsDone} وحدة`, `Uploaded ${importResult.photoFilesDone} photos for ${importResult.photoUnitsDone} units`)}</div>}
                                     {importResult.photoFailedUnits.length > 0 && <div style={{ color: '#b45309' }}>⚠️ {text(`فشل رفع الصور للوحدات: ${importResult.photoFailedUnits.join('، ')} (يمكن رفعها من شاشة الوحدة)`, `Photo upload failed for units: ${importResult.photoFailedUnits.join(', ')} (you can upload them from the unit screen)`)}</div>}
                                     {importResult.missingPhotos.length > 0 && <div style={{ color: '#b45309' }}>⚠️ {text(`صور مذكورة في الشيت ولم يتم اختيار ملفاتها (${importResult.missingPhotos.length}): `, `Photos referenced in the sheet but not picked (${importResult.missingPhotos.length}): `)}{importResult.missingPhotos.slice(0, 10).map(x => `${x.name} (${text('صف', 'row')} ${x.row})`).join('، ')}{importResult.missingPhotos.length > 10 ? '…' : ''}</div>}
