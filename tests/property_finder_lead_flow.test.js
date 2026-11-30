@@ -73,7 +73,7 @@ function makeFakeDb() {
       return { rows: [] };
     }
     if (sql.includes('INSERT INTO customers')) {
-      const c = { id: s.seq++, tenant: p[0], name: p[1], phone: p[2], email: p[3], source: 'Property Finder', source_id: p[4], status: 'lead', assigned_to: p[5], notes: p[6], branch_id: p[7] };
+      const c = { id: s.seq++, tenant: p[0], name: p[1], phone: p[2], email: p[3], source: 'Property Finder', source_id: p[4], status: 'lead', assigned_to: p[5], notes: p[6], branch_id: p[7], created_at: p[8] ?? null };
       s.customers.push(c); return { rows: [{ id: c.id }] };
     }
     if (sql.includes('SELECT id FROM deals')) { return { rows: s.deals.filter(d => d.tenant === p[0] && d.source_type === 'property_finder' && d.source_id === p[1]) }; }
@@ -88,7 +88,7 @@ function makeFakeDb() {
     }
     if (sql.includes('INSERT INTO deals')) {
       if (s.failNext === 'deals') { s.failNext = null; throw new Error('simulated deal insert failure'); }
-      const d = { id: s.seq++, title: p[0], value: p[1], pipeline_stage: p[2], client_id: p[3], assigned_to: p[4], tenant: p[5], unit_id: p[6], source_type: 'property_finder', source_id: p[7], custom_fields: JSON.parse(p[8]), branch_id: p[9] };
+      const d = { id: s.seq++, title: p[0], value: p[1], pipeline_stage: p[2], client_id: p[3], assigned_to: p[4], tenant: p[5], unit_id: p[6], source_type: 'property_finder', source_id: p[7], custom_fields: JSON.parse(p[8]), branch_id: p[9], created_at: p[10] ?? null };
       s.deals.push(d); return { rows: [{ id: d.id }] };
     }
     if (sql.includes('SELECT * FROM property_finder_webhook_events')) {
@@ -520,4 +520,15 @@ test('Branch: duplicates stay idempotent with branches, and a failed deal insert
   const dup = await svc.ingestLead(TA, { id: 'rb1', phone: '+2015' });
   assert.equal(dup.status, 'duplicate');
   assert.equal(s.customers.length, 1); assert.equal(s.deals.length, 1);
+});
+
+test('PF date: customer and deal keep the original PF lead date; missing date falls back to null (DB default)', async () => {
+  const { s, q } = makeFakeDb(); db.query = q; seedTenant(s, TA);
+  await svc.ingestLead(TA, { id: 'd1', phone: '+2016', name: 'Omar', createdAt: '2026-10-14T16:09:29Z' });
+  assert.equal(s.customers[0].created_at, '2026-10-14T16:09:29.000Z');
+  assert.equal(s.deals[0].created_at, '2026-10-14T16:09:29.000Z');
+  assert.equal(s.deals[0].custom_fields.pf_lead_created_at, '2026-10-14T16:09:29.000Z');
+  await svc.ingestLead(TA, { id: 'd2', phone: '+2017', name: 'Mona' });
+  assert.equal(s.customers[1].created_at, null);
+  assert.equal(s.deals[1].created_at, null);
 });

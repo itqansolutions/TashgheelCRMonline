@@ -26,3 +26,14 @@ test('normalizeLead reads email from contacts[] and ignores unrelated types', ()
   assert.strictEqual(n.email, 'a@x.com');
   assert.strictEqual(n.phone, '+2011');
 });
+
+test('normalizeLead keeps the original PF lead date (createdAt and created_at)', () => {
+  assert.strictEqual(normalizeLead(realLead).externalCreatedAt, '2026-10-14T16:09:29.000Z');
+  assert.strictEqual(normalizeLead({ id: 'x', created_at: '2026-11-01T10:00:00Z' }).externalCreatedAt, '2026-11-01T10:00:00.000Z');
+});
+
+test('normalizeLead rejects missing, invalid or future lead dates (falls back to ingest time)', () => {
+  assert.strictEqual(normalizeLead({ id: 'x' }).externalCreatedAt, null);
+  assert.strictEqual(normalizeLead({ id: 'x', createdAt: 'not-a-date' }).externalCreatedAt, null);
+  assert.strictEqual(normalizeLead({ id: 'x', createdAt: new Date(Date.now() + 86400000).toISOString() }).externalCreatedAt, null);
+});

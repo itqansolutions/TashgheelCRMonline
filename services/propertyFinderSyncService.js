@@ -899,6 +899,17 @@ function fromContacts(obj, types) {
   return '';
 }
 
+// The original PF lead timestamp (Atlas sends createdAt; the /leads API sends created_at).
+// Accepted only when it parses and is not in the future (5 min clock-skew slack); otherwise null
+// so the caller falls back to the database default (ingest time).
+function parseLeadCreatedAt(v) {
+  if (!v) return null;
+  const d = new Date(v);
+  if (!Number.isFinite(d.getTime())) return null;
+  if (d.getTime() > Date.now() + 5 * 60 * 1000) return null;
+  return d.toISOString();
+}
+
 /**
  * Normalizes a Property Finder lead (API item or webhook payload) into a flat shape.
  * The official schema is partner-gated and was NOT verifiable by us, so this accepts the
@@ -938,7 +949,8 @@ function normalizeLead(raw) {
     email: pick(r.contact_email, r.email, r.senderEmail, sender.email, lead.email,
       fromContacts(sender, ['email']), fromContacts(r, ['email'])).toLowerCase(),
     message: pick(r.enquiry_message, r.message, r.notes, r.comment, lead.message),
-    assignedExternalAgent: pick(r.agentId, r.agent_id, r.assignedTo, r.assigned_to) || null
+    assignedExternalAgent: pick(r.agentId, r.agent_id, r.assignedTo, r.assigned_to) || null,
+    externalCreatedAt: parseLeadCreatedAt(pick(r.createdAt, r.created_at, r.created, r.created_date, r.enquiry_date, r.received_at, r.timestamp, lead.createdAt, lead.created_at))
   };
 }
 
@@ -1337,7 +1349,7 @@ async function ingestLead(tenantId, rawLead) {
     const channelLabel = channel === 'whatsapp'
       ? 'WhatsApp contact channel (enquiry received via Property Finder; NOT a WhatsApp conversation)'
       : channel;
-    const noteLine = `[${new Date().toISOString()}] Property Finder ${n.leadType} enquiry via ${channelLabel}: ${enquiryMessage} (Listing: ${extListingId || extListingRef || n.externalProjectId || 'General'}, PF Lead: ${extLeadId})`;
+    const noteLine = `[${new Date().toISOString()}] Property Finder ${n.leadType} enquiry via ${channelLabel}: ${enquiryMessage} (Listing: ${extListingId || extListingRef || n.externalProjectId || 'General'}, PF Lead: ${extLeadId}${n.externalCreatedAt ? `, PF date: ${n.externalCreatedAt}` : ''})`;
 
     // 4. Map external listing -> internal unit (tenant-scoped). Unmapped listings are kept, unit stays NULL.
     //    Fallback to externalListingReference ONLY for 'listing' leads when it resolves to exactly one verified mapping in the same tenant without conflicting with extListingId.
@@ -1403,12 +1415,12 @@ async function ingestLead(tenantId, rawLead) {
     if (!customerId) {
       const custInsert = await q(
         `INSERT INTO customers (
-          tenant_id, name, phone, email, source, source_id, assigned_to, status, notes, branch_id
+          tenant_id, name, phone, email, source, source_id, assigned_to, status, notes, branch_id, created_at
          ) VALUES (
-          $1::uuid, $2, $3, $4, 'Property Finder', $5, $6, 'lead', $7, $8
+          $1::uuid, $2, $3, $4, 'Property Finder', $5, $6, 'lead', $7, $8, COALESCE($9::timestamptz, CURRENT_TIMESTAMP)
          ) RETURNING id`,
         [tenantId, contactName, contactPhone || null, contactEmail || null, sourceId || null,
-          assignedUserId, noteLine, branchId]
+          assignedUserId, noteLine, branchId, n.externalCreatedAt]
       );
       customerId = custInsert.rows[0].id;
       customerCreated = true;
@@ -1466,16 +1478,17 @@ async function ingestLead(tenantId, rawLead) {
         sales_team_name: smartAssignment.teamName || null,
         assignment_method: smartAssignment.method,
         assignment_reason: smartAssignment.reason,
-        needs_manual_assignment: smartAssignment.needsManualAssignment || false
+        needs_manual_assignment: smartAssignment.needsManualAssignment || false,
+        ...(n.externalCreatedAt ? { pf_lead_created_at: n.externalCreatedAt } : {})
       };
 
       const dealIns = await q(
-        `INSERT INTO deals (title, value, pipeline_stage, client_id, assigned_to, tenant_id, unit_id, source_type, source_id, custom_fields, branch_id)
-         VALUES ($1, $2, $3, $4, $5, $6::uuid, $7, 'property_finder', $8, $9, $10) RETURNING id`,
+        `INSERT INTO deals (title, value, pipeline_stage, client_id, assigned_to, tenant_id, unit_id, source_type, source_id, custom_fields, branch_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6::uuid, $7, 'property_finder', $8, $9, $10, COALESCE($11::timestamptz, CURRENT_TIMESTAMP)) RETURNING id`,
         [dealTitle, dealValue, stage, customerId, assignedUserId, tenantId,
           isRealEstate ? (associatedUnitId ? String(associatedUnitId) : null) : null, extLeadId,
           JSON.stringify(dealCustomFields),
-          branchId]
+          branchId, n.externalCreatedAt]
       );
       dealId = dealIns.rows[0]?.id || null;
     }
