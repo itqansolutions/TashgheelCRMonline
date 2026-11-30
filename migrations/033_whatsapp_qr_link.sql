@@ -44,9 +44,19 @@ ALTER TABLE whatsapp_accounts ADD COLUMN IF NOT EXISTS qr_linked_at TIMESTAMPTZ;
 CREATE OR REPLACE FUNCTION guard_whatsapp_binding_candidate() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE claim whatsapp_phone_claims%ROWTYPE;
 BEGIN
-  IF NEW.connection_type = 'qr_link' AND (TG_OP = 'INSERT' OR OLD.connection_type = 'qr_link') THEN
-    RETURN NEW;
-  END IF;
+  -- QR linked-device rows carry a placeholder id and are served only by the QR
+  -- gateway. They never reach Cloud API; converting an existing Cloud API or
+  -- coexistence row into a QR row stays refused.
+  IF NEW.connection_type = 'qr_link' AND (TG_OP = 'INSERT' OR OLD.connection_type = 'qr_link') THEN RETURN NEW; END IF;
+  -- A row already bound to a tenant may keep that binding and rotate its own
+  -- token or metadata. Moving a number to another tenant still needs a claim.
+  IF TG_OP='UPDATE' AND NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id
+    AND NEW.phone_number_id IS NOT DISTINCT FROM OLD.phone_number_id
+    AND COALESCE(NEW.connection_type,'cloud_api') <> 'coexistence'
+    AND COALESCE(OLD.connection_type,'cloud_api') <> 'coexistence'
+  THEN RETURN NEW; END IF;
+  -- Unrelated metadata updates remain possible for retained legacy rows. Any
+  -- identity/token replacement, insert or activation needs trusted proof.
   IF TG_OP='UPDATE' AND NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id
     AND NEW.phone_number_id IS NOT DISTINCT FROM OLD.phone_number_id
     AND NEW.access_token IS NOT DISTINCT FROM OLD.access_token
