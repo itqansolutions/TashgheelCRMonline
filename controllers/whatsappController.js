@@ -6,7 +6,6 @@
 
 const crypto = require('crypto');
 const db = require('../config/db');
-const { settingsIdentityUnchanged } = require('../services/whatsappIdentityPolicy');
 const accessScopeService = require('../services/accessScopeService');
 const notificationService = require('../services/notificationService');
 const {
@@ -438,16 +437,8 @@ exports.getWhatsAppSettings = async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /api/whatsapp/settings
 // ---------------------------------------------------------------------------
-// Legacy Cloud API numbers stay manageable after verified onboarding is enabled.
-async function isCoexistenceAccount(tenantId, accountId) {
-  try {
-    const r = await db.query(`SELECT COALESCE(connection_type,'cloud_api') AS connection_type FROM whatsapp_accounts WHERE id::text=$1 AND tenant_id::text=$2 LIMIT 1`, [String(accountId), String(tenantId)]);
-    return (r.rows[0]?.connection_type || '') === 'coexistence';
-  } catch { return false; }
-}
-exports.isCoexistenceAccount = isCoexistenceAccount;
-
 exports.updateWhatsAppSettings = async (req, res) => {
+  if(process.env.WHATSAPP_VERIFIED_ONBOARDING==='true')return res.status(409).json({status:'error',code:'USE_VERIFIED_ONBOARDING_ATTEMPT',message:'Identity changes require verified onboarding.'});
   await ensureWhatsAppTable();
   const tenantId = req.user.tenant_id;
 
@@ -471,15 +462,6 @@ exports.updateWhatsAppSettings = async (req, res) => {
 
   if (!phone_number_id || !phone_number_id.trim()) {
     return res.status(400).json({ status: 'error', message: 'Phone Number ID is required' });
-  }
-  if (process.env.WHATSAPP_VERIFIED_ONBOARDING === 'true') {
-    const currentSettings = await db.query(
-      `SELECT phone_number_id FROM whatsapp_settings WHERE tenant_id::text = $1::text LIMIT 1`,
-      [tenantId]
-    );
-    if (!settingsIdentityUnchanged(currentSettings.rows[0]?.phone_number_id, phone_number_id)) {
-      return res.status(409).json({ status: 'error', code: 'USE_VERIFIED_ONBOARDING_ATTEMPT', message: 'Identity changes require verified onboarding.' });
-    }
   }
   if (!template_name || !template_name.trim()) {
     return res.status(400).json({ status: 'error', message: 'Template Name is required' });
@@ -996,11 +978,8 @@ exports.syncWhatsAppAccounts = async (req, res) => {
 exports.setDefaultWhatsAppAccount = async (req, res) => {
   if(process.env.WHATSAPP_VERIFIED_ONBOARDING==='true'){
     if(req.user?.role!=='admin')return res.status(403).json({code:'INTEGRATION_ADMIN_REQUIRED'});
-    if(await isCoexistenceAccount(req.user.tenant_id, req.params.id)){
-      try{const data=await require('../services/whatsappVerifiedAccountManagement').createVerifiedAccountManagement({pool:db.pool})({tenantId:String(req.user.tenant_id),branchId:req.branchId,accountId:req.params.id,operation:'default'});return res.json({status:'success',data});}
-      catch{return res.status(409).json({code:'VERIFIED_ACCOUNT_NOT_MANAGEABLE'});}
-    }
-    // Legacy Cloud API numbers keep their own management path below.
+    try{const data=await require('../services/whatsappVerifiedAccountManagement').createVerifiedAccountManagement({pool:db.pool})({tenantId:String(req.user.tenant_id),branchId:req.branchId,accountId:req.params.id,operation:'default'});return res.json({status:'success',data});}
+    catch{return res.status(409).json({code:'VERIFIED_ACCOUNT_NOT_MANAGEABLE'});}
   }
   const tenantId = req.user.tenant_id;
   const accountId = req.params.id;
@@ -1043,11 +1022,8 @@ exports.setDefaultWhatsAppAccount = async (req, res) => {
 exports.toggleWhatsAppAccount = async (req, res) => {
   if(process.env.WHATSAPP_VERIFIED_ONBOARDING==='true'){
     if(req.user?.role!=='admin')return res.status(403).json({code:'INTEGRATION_ADMIN_REQUIRED'});
-    if(await isCoexistenceAccount(req.user.tenant_id, req.params.id)){
-      try{const data=await require('../services/whatsappVerifiedAccountManagement').createVerifiedAccountManagement({pool:db.pool})({tenantId:String(req.user.tenant_id),branchId:req.branchId,accountId:req.params.id,operation:'toggle'});return res.json({status:'success',data});}
-      catch{return res.status(409).json({code:'VERIFIED_ACCOUNT_NOT_MANAGEABLE'});}
-    }
-    // Legacy Cloud API numbers keep their own management path below.
+    try{const data=await require('../services/whatsappVerifiedAccountManagement').createVerifiedAccountManagement({pool:db.pool})({tenantId:String(req.user.tenant_id),branchId:req.branchId,accountId:req.params.id,operation:'toggle'});return res.json({status:'success',data});}
+    catch{return res.status(409).json({code:'VERIFIED_ACCOUNT_NOT_MANAGEABLE'});}
   }
   const tenantId = req.user.tenant_id;
   const accountId = req.params.id;
