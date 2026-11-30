@@ -41,7 +41,6 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
     '/my-deals': '/deals',
     '/my-tasks': '/tasks',
     '/my-customers': '/customers',
-    '/customers/owners': '/customers',
     '/my-units': '/units-registry',
     '/sales/orders': '/sales',
     '/sales/documents': '/sales',
