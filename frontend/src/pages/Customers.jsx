@@ -481,7 +481,7 @@ const Customers = ({ mode = 'customers' }) => {
 
     const matchesEntity = ownersMode
       ? (c.entity_type === 'vendor' || c.entity_type === 'both')
-      : (entityFilter === 'all' || c.entity_type === entityFilter || (entityFilter === 'vendor' && c.entity_type === 'both') || (entityFilter === 'customer' && c.entity_type === 'both'));
+      : (entityFilter === 'all' ? !(isRealEstate && c.entity_type === 'vendor') : (c.entity_type === entityFilter || (entityFilter === 'vendor' && c.entity_type === 'both') || (entityFilter === 'customer' && c.entity_type === 'both')));
     const matchesRooms = !roomsFilter || c.preferred_rooms === parseInt(roomsFilter);
     const matchesSource = sourceFilter === 'all' ||
         (sourceFilter === 'direct' && (!c.source_id || c.source_name === 'Direct')) ||
