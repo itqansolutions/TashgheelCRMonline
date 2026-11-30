@@ -62,6 +62,7 @@ const ALL_PAGES = [
   { id: '/integrations/whatsapp', label: 'WhatsApp Settings' },
   // Real Estate
   { id: '/units-registry', label: 'Units Registry' },
+  { id: '/customers/owners', label: 'Owners' },
   // General & Administration
   { id: '/dashboard', label: 'Dashboard' },
   { id: '/my-profile', label: 'My Profile' },

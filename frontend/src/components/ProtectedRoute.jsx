@@ -73,6 +73,9 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
       return <Navigate to={safeFallback} replace />;
     }
   }
+  if (checkPath === '/customers/owners' && user?.role !== 'admin' && user?.role !== 'super_admin' && !allowed.includes('/customers/owners')) {
+    return <Navigate to={safeFallback} replace />;
+  }
   if (checkPath.startsWith('/sales') || checkPath.startsWith('/erp/sales')) {
     const hasSales = checkPath.startsWith('/sales/management') ? can('crm') : can('sales');
     if (!hasSales) {
