@@ -304,7 +304,8 @@ const ContactsCustomers = () => {
       setIsModalOpen(false);
       fetchCustomers(false);
     } catch (err) {
-      toast.error(err.response?.data?.message || t('common.errorOccurred', 'An error occurred'));
+      const serverMessage = err.response?.data?.message_ar || err.response?.data?.message;
+      toast.error(serverMessage || t('common.errorOccurred', 'An error occurred'));
     } finally {
       setSaving(false);
     }
