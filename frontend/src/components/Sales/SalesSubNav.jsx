@@ -14,7 +14,7 @@ const SalesSubNav = () => {
   const location = useLocation();
 
   const isRealEstate = user?.template_name === 'real_estate' || can('real_estate') === true;
-  const canAccessManagement = ['admin', 'manager', 'supervisor'].includes(user?.role);
+  const canAccessManagement = ['admin', 'manager', 'supervisor'].includes(user?.role) || (Array.isArray(user?.allowedPages) && user.allowedPages.includes('/sales/management'));
   const canAccessUnits = isRealEstate && (user?.role === 'admin' || user?.allowedPages?.includes('/units-registry'));
 
   // 1. Daily Sales Work Cluster

@@ -196,7 +196,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
     ] : [])
   ];
   const salesItems = filterByAllowed(rawSalesItems).filter(item => {
-    if(item.roleGuard && !item.roleGuard.includes(user?.role))return false;
+    if(item.roleGuard && !item.roleGuard.includes(user?.role) && !isPathAllowed(item.path))return false;
     if (['/customers','/customers/owners','/deals','/tasks','/sales/management','/finance?tab=Quotations'].includes(item.path)) return hasCrm;
     if (['/commissions','/handover','/rentals','/units-registry'].includes(item.path)) return hasRealEstate;
     return hasSales;

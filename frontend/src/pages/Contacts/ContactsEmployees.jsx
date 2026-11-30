@@ -236,6 +236,7 @@ const PERMISSION_GROUPS = [
     pages: [
       { id: '/units-registry', label: 'Units Registry' },
       { id: '/customers/owners', label: 'Owners' },
+      { id: '/sales/management', label: 'RE Sales Management' },
       { id: '/reservations', label: 'Reservations' },
       { id: '/contracts', label: 'Contracts' },
       { id: '/installments', label: 'Installments' },
