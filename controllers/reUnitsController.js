@@ -1554,7 +1554,7 @@ exports.getPublicUnitGallery = async (req, res) => {
             const attachRes = await db.query(`
                 SELECT id, filename, original_name, mime_type, file_path, file_data, created_at
                 FROM attachments
-                WHERE (linked_type = 'unit' OR linked_type = 're_unit')
+                WHERE linked_type IN ('unit', 're_unit', 'pf_unit_private')
                   AND linked_id = $1::text AND tenant_id::text=$2::text
                 ORDER BY created_at DESC
             `, [id,unit.tenant_id]);
@@ -1622,7 +1622,7 @@ exports.getPublicUnitPhoto = async (req, res) => {
             FROM attachments a
             JOIN re_units ru ON ru.id::text = a.linked_id AND ru.tenant_id::text = a.tenant_id::text
             WHERE a.id::text = $1 AND a.linked_id = $2::text
-              AND (a.linked_type = 'unit' OR a.linked_type = 're_unit')
+              AND a.linked_type IN ('unit', 're_unit', 'pf_unit_private')
             LIMIT 1
         `, [String(photoId), id]);
         if (photoRes.rows.length === 0) {
