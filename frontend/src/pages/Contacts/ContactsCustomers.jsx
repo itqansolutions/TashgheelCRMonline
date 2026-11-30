@@ -226,7 +226,7 @@ const ContactsCustomers = () => {
   }, []);
 
   // Only show general customers (not RE vendors/brokers)
-  const allCustomers = customers.filter(c => c.entity_type === 'customer' || !c.entity_type);
+  const allCustomers = customers.filter(c => c.entity_type === 'customer' || c.entity_type === 'both' || !c.entity_type);
 
   const filtered = allCustomers.filter(c => {
     const q = search.toLowerCase().trim();

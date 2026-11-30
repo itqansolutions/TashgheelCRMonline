@@ -95,7 +95,7 @@ const WhatsAppCampaigns = () => {
 
   // Filtered customers for audience selection
   const filteredCustomers = useMemo(() => {
-    const list = (customers || []).filter(c => c.entity_type === 'customer' || !c.entity_type);
+    const list = (customers || []).filter(c => c.entity_type === 'customer' || c.entity_type === 'both' || !c.entity_type);
     return list.filter(c => {
       // Classification filter
       if (classificationFilter !== 'all') {

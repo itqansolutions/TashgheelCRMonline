@@ -78,6 +78,13 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
   const finance = data360?.finance || { invoices: [], linked_payments: [], on_account_vouchers: [] };
   const realEstate = data360?.real_estate || { contracts: [], installments: [], handovers: [] };
   const timeline = data360?.timeline || [];
+  const ownedUnits = data360?.owned_units || [];
+  const isOwner = ['vendor', 'both'].includes(String(customer.entity_type || '').toLowerCase());
+  const ownerStatusLabel = (st) => ({
+    available: isRTL ? 'متاحة' : 'Available', reserved: isRTL ? 'محجوزة' : 'Reserved',
+    sold: isRTL ? 'مباعة' : 'Sold', rented: isRTL ? 'مؤجرة' : 'Rented', dispute: isRTL ? 'نزاع' : 'Under dispute'
+  }[st] || st);
+  const ownerStatusColor = (st) => ({ available: '#16a34a', reserved: '#d97706', sold: '#4f46e5', rented: '#0369a1', dispute: '#dc2626' }[st] || '#64748b');
 
   const showRealEstateTab = summary.has_real_estate === true || 
     (customer.budget_min > 0 || customer.budget_max > 0 || customer.preferred_location ||
@@ -89,7 +96,8 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
   const getEntityLabel = (type) => {
     switch (type) {
       case 'customer': return t('customers.entityCustomer', 'Customer');
-      case 'vendor': return t('customers.entityVendor', 'Vendor');
+      case 'vendor': return isRTL ? 'مالك' : 'Owner';
+      case 'both': return isRTL ? 'عميل ومالك' : 'Customer & Owner';
       case 'broker': return t('customers.entityBroker', 'Broker');
       case 'partner': return t('customers.entityPartner', 'Partner');
       default: return type || t('customers.entityCustomer', 'Customer');
@@ -285,6 +293,7 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
           { id: 'overview', label: `📊 ${t('customers.tabs.overview', isRTL ? 'نظرة عامة' : 'Overview')}` },
           { id: 'deals_sales', label: `🤝 ${t('customers.tabs.dealsAndSales', isRTL ? 'الصفقات والمبيعات ({count})' : 'Deals & Sales ({count})', { count: deals.length + generalSales.sales_orders.length })}` },
           ...(showRealEstateTab ? [{ id: 'contracts_units', label: `🏢 ${t('customers.tabs.contractsAndUnits', isRTL ? 'العقود والوحدات ({count})' : 'Contracts & Units ({count})', { count: (realEstate.contracts?.length || 0) + (realEstate.reservations?.length || 0) })}` }] : []),
+          ...(isOwner ? [{ id: 'owned_units', label: `🏠 ${isRTL ? `وحدات المالك (${ownedUnits.length})` : `Owner's Units (${ownedUnits.length})`}` }] : []),
           { id: 'finance', label: `💰 ${t('customers.tabs.finance', isRTL ? 'المالية والفواتير ({count})' : 'Finance & Invoices ({count})', { count: finance.invoices.length + (realEstate.collections?.length || 0) })}` },
           { id: 'followup', label: `📞 ${t('customers.tabs.followupAndTimeline', isRTL ? 'المتابعة والجدول الزمني ({count})' : 'Follow-up & Timeline ({count})', { count: timeline.length })}` }
         ].map(tab => (
@@ -982,6 +991,43 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
           )}
 
           {/* TAB 5: FOLLOW-UP & TIMELINE */}
+          {activeTab === 'owned_units' && isOwner && (
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
+              <h4 style={{ margin: '0 0 14px 0', fontSize: '15px', fontWeight: 800, color: '#1e293b' }}>
+                {isRTL ? 'وحدات المالك' : "Owner's Units"}
+              </h4>
+              {ownedUnits.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '28px', color: '#94a3b8', fontSize: '13px' }}>
+                  {isRTL ? 'لا توجد وحدات مرتبطة بهذا المالك. اربط الوحدة من شاشة الوحدات باختيار المالك.' : 'No units linked to this owner yet. Link a unit from the Units screen by choosing this owner.'}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {ownedUnits.map(u => (
+                    <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a' }}>
+                          <span className="num-en">{u.unit_number || u.name || `#${u.id}`}</span>{u.name && u.unit_number ? ` · ${u.name}` : ''}
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: 2 }}>
+                          {[u.project_name, u.type, String(u.transaction_type || 'sale').toLowerCase() === 'rent' ? (isRTL ? 'إيجار' : 'For rent') : (isRTL ? 'بيع' : 'For sale')].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        {u.price != null && <span className="num-en" style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>{Number(u.price).toLocaleString()}</span>}
+                        <span style={{ fontSize: '11px', fontWeight: 800, padding: '3px 10px', borderRadius: '9999px', color: ownerStatusColor(u.owner_status), border: `1px solid ${ownerStatusColor(u.owner_status)}55`, background: `${ownerStatusColor(u.owner_status)}12` }}>
+                          {ownerStatusLabel(u.owner_status)}
+                        </span>
+                        <button type="button" onClick={() => navigate(`/units-registry?unit_id=${u.id}`)} style={{ fontSize: '11px', fontWeight: 700, color: '#4f46e5', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                          {isRTL ? 'فتح' : 'Open'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === 'followup' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Interaction Logger */}

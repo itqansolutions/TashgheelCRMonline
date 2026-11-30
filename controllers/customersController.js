@@ -484,7 +484,7 @@ const bulkNormName = (val) => String(val === undefined || val === null ? '' : va
 
 const BULK_ENTITY_ALIASES = {
   'customer': 'customer', 'عميل': 'customer', 'مشتري': 'customer',
-  'vendor': 'vendor', 'owner': 'vendor', 'مالك': 'vendor', 'بائع': 'vendor',
+  'vendor': 'vendor', 'owner': 'vendor', 'مالك': 'vendor', 'بائع': 'vendor', 'both': 'both', 'عميل ومالك': 'both',
   'broker': 'broker', 'سمسار': 'broker', 'وسيط': 'broker',
   'partner': 'partner', 'شريك': 'partner'
 };
@@ -1391,11 +1391,37 @@ exports.getCustomer360 = async (req, res) => {
                               reservationsList.length > 0 ||
                               dealsRes.rows.some(d => d.unit_id || d.project_id);
 
+    // Owner view: the units this contact owns (units.vendor_id), with sold / rented status.
+    let ownedUnits = [];
+    if (['vendor', 'both'].includes(String(customer.entity_type || '').toLowerCase())) {
+      try {
+        const ou = await db.query(
+          `SELECT ru.id, ru.unit_number, ru.name, ru.project_name, ru.type, ru.transaction_type, ru.status, ru.price, ru.area_sqm, ru.rooms
+           FROM re_units ru
+           WHERE ru.vendor_id::text = $1::text AND ru.tenant_id::text = $2::text
+           ORDER BY ru.id DESC`,
+          [String(customer_id), String(tenant_id)]
+        );
+        ownedUnits = ou.rows.map(u => {
+          const st = String(u.status || '');
+          const tx = String(u.transaction_type || 'sale').toLowerCase();
+          let owner_status = 'available';
+          if (st === 'Reserved') owner_status = 'reserved';
+          else if (st === 'Contracted' || st === 'Handed Over') owner_status = tx === 'rent' ? 'rented' : 'sold';
+          else if (st === 'Under Dispute') owner_status = 'dispute';
+          return { ...u, owner_status };
+        });
+      } catch (e) {
+        console.warn('[Customer 360] owned units lookup failed:', e.message);
+      }
+    }
+
     // 5. Build structured response
     res.json({
       status: 'success',
       data: {
         customer,
+        owned_units: ownedUnits,
         summary: {
           total_invoiced: totalInvoiced,
           total_collected: totalCollected,
@@ -1844,3 +1870,38 @@ exports.bulkAssignLeads = async (req, res) => {
   }
 };
 
+
+
+// @desc    Mark an existing contact as also an owner (customer -> both). Used by the Owners screen
+//          when the phone number already belongs to a customer: no second record is created.
+// @route   POST /api/customers/:id/make-owner
+exports.makeOwner = async (req, res) => {
+  const tenant_id = req.user.tenant_id;
+  const branch_id = req.branchId || req.user?.branch_id;
+  try {
+    if ((await getCustomerVisibilityMode(tenant_id)) === 'scoped'
+        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, req.params.id))) {
+      return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
+    }
+    const cur = await db.query(
+      'SELECT id, name, entity_type FROM customers WHERE id::text = $1::text AND tenant_id::text = $2::text AND branch_id::text = $3::text',
+      [String(req.params.id), String(tenant_id), String(branch_id)]
+    );
+    if (cur.rows.length === 0) return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
+    const row = cur.rows[0];
+    const old = String(row.entity_type || 'customer').toLowerCase();
+    if (old === 'vendor' || old === 'both') return res.json({ status: 'success', data: { id: row.id, entity_type: old, changed: false } });
+    if (old !== 'customer') {
+      return res.status(400).json({ status: 'error', message: 'Only a customer can be marked as also an owner.', message_ar: 'يمكن تحويل العميل فقط إلى عميل ومالك.' });
+    }
+    await db.query(
+      "UPDATE customers SET entity_type = 'both' WHERE id::text = $1::text AND tenant_id::text = $2::text",
+      [String(row.id), String(tenant_id)]
+    );
+    await logActivity(tenant_id, req.user, 'customer', row.id, 'updated', { entity_type: { from: old, to: 'both' } });
+    res.json({ status: 'success', data: { id: row.id, entity_type: 'both', changed: true } });
+  } catch (err) {
+    console.error('makeOwner error:', err);
+    res.status(500).json({ status: 'error', message: 'Failed to update contact' });
+  }
+};

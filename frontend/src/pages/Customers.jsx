@@ -15,7 +15,8 @@ import { exportCustomersToExcel } from '../utils/excelExport';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
-const Customers = () => {
+const Customers = ({ mode = 'customers' }) => {
+  const ownersMode = mode === 'owners';
   const { user } = useAuth();
   const { t, isRTL } = useLanguage();
   const [searchParams] = useSearchParams();
@@ -78,7 +79,7 @@ const Customers = () => {
     classification_id: '',
     area_id: '',
     manager_id: '',
-    entity_type: 'customer',
+    entity_type: ownersMode ? 'vendor' : 'customer',
     budget_min: 0,
     budget_max: 0,
     preferred_area_min: 0,
@@ -102,6 +103,19 @@ const Customers = () => {
       ...prev,
       [key]: !prev[key]
     }));
+  };
+
+  // Owners screen: owned-unit counts per owner (units already carry vendor_id and status).
+  const [ownerUnits, setOwnerUnits] = useState([]);
+  const loadOwnerUnits = () => {
+    api.get('/re-units').then(r => setOwnerUnits(Array.isArray(r.data?.data) ? r.data.data : [])).catch(() => setOwnerUnits([]));
+  };
+  useEffect(() => { if (ownersMode) loadOwnerUnits(); }, [ownersMode]);
+  const ownerStats = (id) => {
+    const mine = ownerUnits.filter(u => u.vendor_id && String(u.vendor_id) === String(id));
+    const sold = mine.filter(u => ['Contracted', 'Handed Over'].includes(u.status) && String(u.transaction_type || 'sale').toLowerCase() !== 'rent').length;
+    const rented = mine.filter(u => ['Contracted', 'Handed Over'].includes(u.status) && String(u.transaction_type || '').toLowerCase() === 'rent').length;
+    return { total: mine.length, sold, rented };
   };
 
   useEffect(() => {
@@ -129,7 +143,7 @@ const Customers = () => {
                   setLoadingRel(true);
                   try {
                       const uRes = await api.get('/re-units');
-                      if (editingCustomer.entity_type === 'vendor') {
+                      if (editingCustomer.entity_type === 'vendor' || editingCustomer.entity_type === 'both') {
                           setRelatedUnits(uRes.data.data.filter(u => u.vendor_id === editingCustomer.id));
                       } else {
                           const dRes = await api.get('/deals');
@@ -190,7 +204,7 @@ const Customers = () => {
       setEditingCustomer(null);
       setFormData({
           name: '', company_name: '', email: '', phone: '', address: '', status: 'lead', source_id: '', classification_id: '', area_id: '', manager_id: '', assigned_to: '',
-          entity_type: 'customer', budget_min: 0, budget_max: 0, preferred_area_min: 0, preferred_area_max: 0, preferred_location: '', preferred_rooms: 0
+          entity_type: ownersMode ? 'vendor' : 'customer', budget_min: 0, budget_max: 0, preferred_area_min: 0, preferred_area_max: 0, preferred_location: '', preferred_rooms: 0
       });
       setExpandedSections({
         basic: true,
@@ -415,6 +429,24 @@ const Customers = () => {
       fetchCustomers(false); // Refresh list without full loading spinner
       setIsModalOpen(false);
     } catch (err) {
+      const dup = err.response?.data;
+      if (ownersMode && !editingCustomer && dup?.code === 'DUPLICATE_CUSTOMER_PHONE' && dup?.data?.existing_id && dup?.data?.same_branch) {
+        const nm = dup.data.existing_name || '';
+        const ok = window.confirm(isRTL
+          ? `الرقم ده مسجل بالفعل باسم "${nm}". تحوله إلى عميل ومالك بدل ما نضيف سجل جديد؟`
+          : `This phone number already belongs to "${nm}". Mark that contact as customer and owner instead of adding a new record?`);
+        if (ok) {
+          try {
+            await api.post(`/customers/${dup.data.existing_id}/make-owner`);
+            toast.success(isRTL ? 'تم تحويله إلى عميل ومالك' : 'Contact is now a customer and owner');
+            fetchCustomers(false);
+            setIsModalOpen(false);
+          } catch (e2) {
+            toast.error(e2.response?.data?.message_ar || e2.response?.data?.message || t('common.errorOccurred', 'Something went wrong, please try again'));
+          }
+          return;
+        }
+      }
       const serverMessage = err.response?.data?.message_ar || err.response?.data?.message;
       toast.error(serverMessage || t('common.errorOccurred', 'Something went wrong, please try again'));
     }
@@ -447,7 +479,9 @@ const Customers = () => {
         c.notes?.toLowerCase().includes(q) ||
         c.address?.toLowerCase().includes(q);
 
-    const matchesEntity = entityFilter === 'all' || c.entity_type === entityFilter;
+    const matchesEntity = ownersMode
+      ? (c.entity_type === 'vendor' || c.entity_type === 'both')
+      : (entityFilter === 'all' || c.entity_type === entityFilter || (entityFilter === 'vendor' && c.entity_type === 'both') || (entityFilter === 'customer' && c.entity_type === 'both'));
     const matchesRooms = !roomsFilter || c.preferred_rooms === parseInt(roomsFilter);
     const matchesSource = sourceFilter === 'all' ||
         (sourceFilter === 'direct' && (!c.source_id || c.source_name === 'Direct')) ||
@@ -608,6 +642,42 @@ const Customers = () => {
     }
   ];
 
+  const ownerColumns = [
+    columns[0],
+    columns[1],
+    {
+      key: 'entity_type',
+      label: isRTL ? 'النوع' : 'Type',
+      render: (val) => (
+        <span style={{ fontSize: 12, fontWeight: 700, color: val === 'both' ? '#7c3aed' : '#0f766e' }}>
+          {val === 'both' ? (isRTL ? 'عميل ومالك' : 'Customer & Owner') : (isRTL ? 'مالك' : 'Owner')}
+        </span>
+      )
+    },
+    {
+      key: 'id',
+      label: isRTL ? 'الوحدات' : 'Units',
+      render: (val) => {
+        const st = ownerStats(val);
+        if (!st.total) return <span style={{ color: '#94a3b8' }}>—</span>;
+        return (
+          <span style={{ fontSize: 12, fontWeight: 700 }}>
+            <span className="num-en">{st.total}</span> {isRTL ? 'وحدة' : 'units'}
+            {(st.sold > 0 || st.rented > 0) && (
+              <span style={{ color: '#64748b', fontWeight: 600 }}>
+                {' · '}{st.sold > 0 && <>{isRTL ? 'مباع' : 'sold'} <span className="num-en">{st.sold}</span></>}
+                {st.sold > 0 && st.rented > 0 && ' · '}
+                {st.rented > 0 && <>{isRTL ? 'مؤجر' : 'rented'} <span className="num-en">{st.rented}</span></>}
+              </span>
+            )}
+          </span>
+        );
+      }
+    },
+    columns[2],
+    columns.find(c => c.key === 'manager_name')
+  ].filter(Boolean);
+
   return (
     <div className="customers-page">
       <style>{`
@@ -675,10 +745,12 @@ const Customers = () => {
       <div className="page-header">
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: '800' }}>
-            {isRealEstate ? t('customers.leadsTitle', 'Leads & Prospective Buyers') : t('customers.title', 'Customers')}
+            {ownersMode ? (isRTL ? 'الملاك' : 'Owners') : (isRealEstate ? t('customers.leadsTitle', 'Leads & Prospective Buyers') : t('customers.title', 'Customers'))}
           </h2>
           <p style={{ color: 'var(--text-muted)' }}>
-            {isRealEstate
+            {ownersMode
+              ? (isRTL ? 'ملاك الوحدات، وحداتهم، ومتابعتهم.' : 'Property owners, their units and follow-up.')
+              : isRealEstate
               ? t('customers.leadsSubtitle', 'Manage your real estate interests and potential buyers.')
               : t('customers.subtitle', 'Manage your leads and active clients.')}
           </p>
@@ -708,7 +780,7 @@ const Customers = () => {
           </button>
           <button label="add customer control" className="btn-add" onClick={() => handleOpenModal()}>
             <Plus size={20} />
-            {isRealEstate ? t('customers.addLeadVendor', 'Add New Lead / Vendor') : t('customers.addCustomer', 'Add Customer')}
+            {ownersMode ? (isRTL ? 'إضافة مالك' : 'Add Owner') : (isRealEstate ? t('customers.addLeadVendor', 'Add New Lead / Vendor') : t('customers.addCustomer', 'Add Customer'))}
           </button>
         </div>
       </div>
@@ -852,12 +924,12 @@ const Customers = () => {
           ))}
         </select>
 
-        <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
+        {!ownersMode && <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
           <option value="all">{t('customers.allEntities', 'All Entities')}</option>
           <option value="customer">{t('customers.entityCustomer', 'Customers (Buyers)')}</option>
-          <option value="vendor">{t('customers.entityVendor', 'Vendors (Owners)')}</option>
+          <option value="vendor">{isRTL ? 'الملاك' : 'Owners'}</option>
           <option value="broker">{t('customers.entityBroker', 'Brokers')}</option>
-        </select>
+        </select>}
 
         {isRealEstate && (
           <select value={roomsFilter} onChange={(e) => setRoomsFilter(e.target.value)}>
@@ -975,8 +1047,8 @@ const Customers = () => {
       `}</style>
 
       <DataTable
-        title={isRealEstate ? t('customers.prospectiveBuyers', 'Prospective Buyers') : t('customers.customerDirectory', 'Customer Directory')}
-        columns={columns}
+        title={ownersMode ? (isRTL ? 'قائمة الملاك' : 'Owners') : (isRealEstate ? t('customers.prospectiveBuyers', 'Prospective Buyers') : t('customers.customerDirectory', 'Customer Directory'))}
+        columns={ownersMode ? ownerColumns : columns}
         data={filteredCustomers}
         loading={loading}
         onEdit={handleOpenModal}
@@ -994,7 +1066,7 @@ const Customers = () => {
                 fontSize: '12px', fontWeight: '800', cursor: 'pointer'
             }}
           >
-            {t('customers.customer360', 'CUSTOMER 360')}
+            {ownersMode ? (isRTL ? 'ملف المالك 360' : 'OWNER 360') : t('customers.customer360', 'CUSTOMER 360')}
           </button>
         )}
       />
@@ -1008,7 +1080,7 @@ const Customers = () => {
         }}
         title={isViewingDetails 
           ? (t('customers.customer360Workspace', 'Customer 360 Workspace — {name}', { name: editingCustomer?.name || '' }))
-          : (editingCustomer ? t('customers.editCustomer', 'Edit Customer') : t('customers.addCustomer', 'Add Customer'))}
+          : (ownersMode ? (editingCustomer ? (isRTL ? 'تعديل مالك' : 'Edit Owner') : (isRTL ? 'إضافة مالك' : 'Add Owner')) : (editingCustomer ? t('customers.editCustomer', 'Edit Customer') : t('customers.addCustomer', 'Add Customer')))}
         footer={
           !isViewingDetails ? (
             <>
@@ -1054,10 +1126,11 @@ const Customers = () => {
                         value={formData.entity_type}
                         onChange={(e) => setFormData({...formData, entity_type: e.target.value})}
                       >
-                        <option value="customer">{t('customers.entityCustomer', 'Customer (Buyer)')}</option>
-                        <option value="vendor">{t('customers.entityVendor', 'Vendor (Owner)')}</option>
-                        <option value="broker">{t('customers.entityBroker', 'Broker')}</option>
-                        <option value="partner">{t('customers.entityPartner', 'Partner')}</option>
+                        {!ownersMode && <option value="customer">{t('customers.entityCustomer', 'Customer (Buyer)')}</option>}
+                        <option value="vendor">{isRTL ? 'مالك' : 'Owner'}</option>
+                        <option value="both">{isRTL ? 'عميل ومالك' : 'Customer & Owner'}</option>
+                        {!ownersMode && <option value="broker">{t('customers.entityBroker', 'Broker')}</option>}
+                        {!ownersMode && <option value="partner">{t('customers.entityPartner', 'Partner')}</option>}
                       </select>
                     </div>
                     <div className="form-group">

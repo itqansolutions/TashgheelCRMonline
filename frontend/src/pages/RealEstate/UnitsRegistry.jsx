@@ -274,7 +274,7 @@ const UnitsRegistry = () => {
         developer_id: '', project_id: '', phase_id: '', building_id: ''
     });
 
-    const vendors = safeArray(customers).filter(c => c.entity_type === 'vendor');
+    const vendors = safeArray(customers).filter(c => c.entity_type === 'vendor' || c.entity_type === 'both');
 
     const fetchHierarchy = async () => {
         const ticket=++hierarchyRequest.current;setHierarchyError(false);

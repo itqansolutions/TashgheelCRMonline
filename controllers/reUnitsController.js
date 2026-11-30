@@ -359,7 +359,7 @@ exports.bulkImportUnits = async (req, res) => {
             db.query('SELECT id, name, developer_id FROM re_projects WHERE tenant_id::text = $1::text', [tenant_id]),
             db.query('SELECT id, name, project_id FROM re_phases WHERE tenant_id::text = $1::text', [tenant_id]),
             db.query('SELECT id, name, project_id, phase_id FROM re_buildings WHERE tenant_id::text = $1::text', [tenant_id]),
-            db.query("SELECT id, name FROM customers WHERE tenant_id::text = $1::text AND entity_type = 'vendor'", [tenant_id]),
+            db.query("SELECT id, name FROM customers WHERE tenant_id::text = $1::text AND entity_type IN ('vendor','both')", [tenant_id]),
             db.query('SELECT id, name, email FROM users WHERE tenant_id::text = $1::text', [tenant_id])
         ]);
         developers = devRes.rows; projects = projRes.rows; phases = phaseRes.rows;

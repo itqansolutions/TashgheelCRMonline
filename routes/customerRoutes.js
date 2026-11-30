@@ -35,6 +35,9 @@ router.post('/bulk-import', customersController.bulkImportCustomers);
 // @access  Private
 router.post('/', customersController.createCustomer);
 
+// Mark an existing customer as also an owner (no duplicate record)
+router.post('/:id/make-owner', customersController.makeOwner);
+
 // @route   PUT api/customers/:id
 // @desc    Update customer
 // @access  Private
