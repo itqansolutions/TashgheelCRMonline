@@ -28,6 +28,7 @@ router.delete('/phases/:id', roleGuard(DELETE_ROLES), reHierarchyController.dele
 // Buildings
 router.get('/buildings', reHierarchyController.getBuildings);
 router.post('/buildings', reHierarchyController.createBuilding);
+router.patch('/buildings/:id', reHierarchyController.updateBuilding);
 router.delete('/buildings/:id', roleGuard(DELETE_ROLES), reHierarchyController.deleteBuilding);
 
 // Navigation Tree

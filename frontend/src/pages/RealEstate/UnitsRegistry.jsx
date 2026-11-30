@@ -211,7 +211,7 @@ const UnitsRegistry = () => {
     const [newDevForm, setNewDevForm] = useState({ name: '', contact_person: '', phone: '', email: '' });
     const [newProjForm, setNewProjForm] = useState({ name: '', developer_id: '', location: '', description: '' });
     const [newPhaseForm, setNewPhaseForm] = useState({ project_id: '', name: '' });
-    const [newBuildingForm, setNewBuildingForm] = useState({ project_id: '', phase_id: '', name: '', floors_count: 1 });
+    const [newBuildingForm, setNewBuildingForm] = useState({ project_id: '', phase_id: '', name: '', floors_count: 1, owner_id: '' });
 
     const [creatingDev, setCreatingDev] = useState(false);
     const [creatingProj, setCreatingProj] = useState(false);
@@ -560,7 +560,8 @@ const UnitsRegistry = () => {
                 project_id: newBuildingForm.project_id,
                 phase_id: newBuildingForm.phase_id || null,
                 name: newBuildingForm.name.trim(),
-                floors_count: parseInt(newBuildingForm.floors_count) || 1
+                floors_count: parseInt(newBuildingForm.floors_count) || 1,
+                owner_id: newBuildingForm.owner_id || null
             });
             toast.success(t('realEstate.unitsRegistry.toastBuildingCreated', { name: newBuildingForm.name }));
             const createdBuilding = res.data?.data;
@@ -572,7 +573,7 @@ const UnitsRegistry = () => {
                     building_id: createdBuilding.id 
                 }));
             }
-            setNewBuildingForm({ project_id: '', phase_id: '', name: '', floors_count: 1 });
+            setNewBuildingForm({ project_id: '', phase_id: '', name: '', floors_count: 1, owner_id: '' });
             setShowQuickBuildingModal(false);
         } catch (err) {
             toast.error(err.response?.data?.message || t('realEstate.unitsRegistry.toastBuildingCreateError'));
@@ -589,6 +590,16 @@ const UnitsRegistry = () => {
             fetchHierarchy();
         } catch (err) {
             toast.error(err.response?.data?.message || t('realEstate.unitsRegistry.toastPhaseDeleteError'));
+        }
+    };
+
+    const handleBuildingOwnerChange = async (id, ownerId) => {
+        try {
+            await api.patch(`/re-hierarchy/buildings/${id}`, { owner_id: ownerId || null });
+            toast.success(isRTL ? 'تم تحديث مالك العمارة' : 'Building owner updated');
+            fetchHierarchy();
+        } catch (err) {
+            toast.error(err.response?.data?.message || (isRTL ? 'تعذر تحديث المالك' : 'Could not update owner'));
         }
     };
 
@@ -1444,6 +1455,11 @@ const UnitsRegistry = () => {
                                                     Ref: <span className="num-en">{u.unit_number}</span>
                                                 </div>
                                             )}
+                                            {u.vendor_name && (
+                                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, marginTop: '2px' }}>
+                                                    {isRTL ? 'المالك: ' : 'Owner: '}{u.vendor_name}
+                                                </div>
+                                            )}
                                         </td>
                                         <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>{u.project_name || '—'}</td>
                                         <td style={{ padding: '14px 16px', fontSize: '13px', fontWeight: 700 }}>{u.type}</td>
@@ -1584,7 +1600,11 @@ const UnitsRegistry = () => {
                                             <select 
                                                 className="ap-input" 
                                                 value={formData.building_id || ''} 
-                                                onChange={e => setFormData({ ...formData, building_id: e.target.value })}
+                                                onChange={e => {
+                                                    const bid = e.target.value;
+                                                    const bld = (hierarchyTree.projects?.find(p => String(p.id) === String(formData.project_id))?.buildings || []).find(b => String(b.id) === String(bid));
+                                                    setFormData({ ...formData, building_id: bid, vendor_id: (!formData.vendor_id && bld?.owner_id) ? bld.owner_id : formData.vendor_id });
+                                                }}
                                             >
                                                 <option value="">{t('realEstate.unitsRegistry.optSelectBuilding')}</option>
                                                 {(hierarchyTree.projects?.find(p => String(p.id) === String(formData.project_id))?.buildings || []).map(b => (
@@ -1865,6 +1885,7 @@ const UnitsRegistry = () => {
                                                 {selectedUnit.project_name || t('realEstate.unitsRegistry.individual')}
                                                 {selectedUnit.phase_name ? ` • ${selectedUnit.phase_name}` : ''}
                                                 {selectedUnit.building_name ? ` • ${selectedUnit.building_name}` : ''}
+                                                {selectedUnit.vendor_name ? ` • ${isRTL ? 'المالك' : 'Owner'}: ${selectedUnit.vendor_name}` : ''}
                                             </div>
                                             <h2 style={{ fontSize: '22px', margin: 0, fontWeight: 900, color: 'var(--text-main)', wordBreak: 'break-word', overflowWrap: 'anywhere', lineHeight: 1.3 }}>
                                                 {selectedUnit.name || (String(selectedUnit.unit_number).length > 15 ? selectedUnit.unit_number : t('realEstate.unitsRegistry.unitPrefix', { number: selectedUnit.unit_number }))}
@@ -3342,6 +3363,17 @@ const UnitsRegistry = () => {
                                     onChange={e => setNewBuildingForm({ ...newBuildingForm, floors_count: e.target.value })} 
                                 />
                             </div>
+                            <div className="ap-form-group" style={{ marginBottom: '24px' }}>
+                                <label className="ap-label">{isRTL ? 'مالك العمارة' : 'Building owner'}</label>
+                                <select
+                                    className="ap-input"
+                                    value={newBuildingForm.owner_id}
+                                    onChange={e => setNewBuildingForm({ ...newBuildingForm, owner_id: e.target.value })}
+                                >
+                                    <option value="">{isRTL ? '-- بدون مالك --' : '-- No owner --'}</option>
+                                    {(vendors || []).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                </select>
+                            </div>
 
                         </form></Modal>,
                 document.body
@@ -3535,6 +3567,15 @@ const UnitsRegistry = () => {
                                                                             {buildingsList.map(b => (
                                                                                 <span key={b.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#f1f5f9', color: 'var(--text-main)', padding: '4px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, border: '1px solid #e2e8f0' }}>
                                                                                     🏢 {b.name} {b.floors_count ? `(${b.floors_count}F)` : ''}
+                                                                                    <select
+                                                                                        value={b.owner_id || ''}
+                                                                                        onChange={e => handleBuildingOwnerChange(b.id, e.target.value)}
+                                                                                        title={isRTL ? 'مالك العمارة' : 'Building owner'}
+                                                                                        style={{ fontSize: '11px', maxWidth: '130px', border: '1px solid var(--border)', borderRadius: '4px', background: 'white' }}
+                                                                                    >
+                                                                                        <option value="">{isRTL ? 'بدون مالك' : 'No owner'}</option>
+                                                                                        {(vendors || []).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                                                                    </select>
                                                                                     <button 
                                                                                         type="button"
                                                                                         onClick={() => handleDeleteBuilding(b.id, b.name)}

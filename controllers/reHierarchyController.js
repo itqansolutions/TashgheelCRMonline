@@ -1,4 +1,24 @@
 const db = require('../config/db');
+
+// Building owner (additive, nullable). Same type as re_units.vendor_id; no FK.
+let buildingOwnerReady = null;
+function ensureBuildingOwnerColumn() {
+    if (!buildingOwnerReady) {
+        buildingOwnerReady = db.query('ALTER TABLE re_buildings ADD COLUMN IF NOT EXISTS owner_id VARCHAR(255) NULL')
+            .catch((err) => { buildingOwnerReady = null; throw err; });
+    }
+    return buildingOwnerReady;
+}
+// Returns { ok, ownerId }. Owner must be a vendor/both customer of this tenant.
+async function resolveBuildingOwner(rawOwnerId, tenant_id) {
+    const v = (rawOwnerId === undefined || rawOwnerId === null) ? '' : String(rawOwnerId).trim();
+    if (!v || v === 'null') return { ok: true, ownerId: null };
+    const r = await db.query(
+        "SELECT id FROM customers WHERE id::text = $1::text AND tenant_id::text = $2::text AND entity_type IN ('vendor','both')",
+        [v, tenant_id]
+    );
+    return r.rows.length ? { ok: true, ownerId: v } : { ok: false };
+}
 const { checkHierarchyDelete } = require('../services/reDeletionGuard');
 const { logDelete } = require('../services/loggerService');
 
@@ -305,13 +325,16 @@ exports.getBuildings = async (req, res) => {
     const { project_id, phase_id } = req.query;
 
     try {
+        await ensureBuildingOwnerColumn();
         let query = `
             SELECT 
                 b.*,
                 p.name as project_name,
                 ph.name as phase_name,
+                oc.name as owner_name,
                 COUNT(DISTINCT u.id) as units_count
             FROM re_buildings b
+            LEFT JOIN customers oc ON b.owner_id::text = oc.id::text AND oc.tenant_id::text = b.tenant_id::text
             JOIN re_projects p ON b.project_id::text = p.id::text AND p.tenant_id::text = b.tenant_id::text
             LEFT JOIN re_phases ph ON b.phase_id::text = ph.id::text AND ph.tenant_id::text = b.tenant_id::text
             LEFT JOIN re_units u ON b.id::text = u.building_id::text AND u.tenant_id::text = b.tenant_id::text
@@ -328,7 +351,7 @@ exports.getBuildings = async (req, res) => {
             query += ` AND b.phase_id::text = $${params.length}::text`;
         }
 
-        query += ` GROUP BY b.id, p.name, ph.name ORDER BY b.name ASC`;
+        query += ` GROUP BY b.id, p.name, ph.name, oc.name ORDER BY b.name ASC`;
 
         const result = await db.query(query, params);
         res.json({ status: 'success', data: result.rows });
@@ -341,7 +364,7 @@ exports.getBuildings = async (req, res) => {
 exports.createBuilding = async (req, res) => {
     const tenant_id = String(req.user.tenant_id);
     const branch_id = req.branchId || req.user?.branch_id || null;
-    const { project_id, phase_id, name, floors_count } = req.body;
+    const { project_id, phase_id, name, floors_count, owner_id } = req.body;
 
     if (!project_id) {
         return res.status(400).json({ status: 'error', message: 'Project ID is required.' });
@@ -351,6 +374,11 @@ exports.createBuilding = async (req, res) => {
     }
 
     try {
+        await ensureBuildingOwnerColumn();
+        const ownerRes = await resolveBuildingOwner(owner_id, tenant_id);
+        if (!ownerRes.ok) {
+            return res.status(400).json({ status: 'error', message: 'Owner not found. Choose a contact marked as Owner.' });
+        }
         // Validate project belongs to tenant
         const projCheck = await db.query(`SELECT id FROM re_projects WHERE id::text = $1::text AND tenant_id::text = $2::text`, [project_id, tenant_id]);
         if (projCheck.rows.length === 0) {
@@ -362,14 +390,50 @@ exports.createBuilding = async (req, res) => {
         const floors = floors_count ? Math.max(1, parseInt(floors_count)) : 1;
 
         const result = await db.query(`
-            INSERT INTO re_buildings (project_id, phase_id, name, floors_count, tenant_id, branch_id)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO re_buildings (project_id, phase_id, name, floors_count, tenant_id, branch_id, owner_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING *
-        `, [project_id, cleanPhaseId, name.trim(), floors, tenant_id, branch_id]);
+        `, [project_id, cleanPhaseId, name.trim(), floors, tenant_id, branch_id, ownerRes.ownerId]);
 
         res.status(201).json({ status: 'success', data: result.rows[0] });
     } catch (err) {
         console.error('[Create Building Error]:', err.message);
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+};
+
+// PATCH /buildings/:id  { name?, floors_count?, owner_id? } (owner_id '' or null clears the owner)
+exports.updateBuilding = async (req, res) => {
+    const tenant_id = String(req.user.tenant_id);
+    const { id } = req.params;
+    const body = req.body || {};
+    try {
+        await ensureBuildingOwnerColumn();
+        const sets = [];
+        const params = [];
+        if (body.name !== undefined) {
+            if (!String(body.name).trim()) return res.status(400).json({ status: 'error', message: 'Building name is required.' });
+            params.push(String(body.name).trim()); sets.push(`name = $${params.length}`);
+        }
+        if (body.floors_count !== undefined) {
+            params.push(Math.max(1, parseInt(body.floors_count) || 1)); sets.push(`floors_count = $${params.length}`);
+        }
+        if (body.owner_id !== undefined) {
+            const ownerRes = await resolveBuildingOwner(body.owner_id, tenant_id);
+            if (!ownerRes.ok) return res.status(400).json({ status: 'error', message: 'Owner not found. Choose a contact marked as Owner.' });
+            params.push(ownerRes.ownerId); sets.push(`owner_id = $${params.length}`);
+        }
+        if (sets.length === 0) return res.status(400).json({ status: 'error', message: 'Nothing to update.' });
+        sets.push('updated_at = NOW()');
+        params.push(id, tenant_id);
+        const result = await db.query(
+            `UPDATE re_buildings SET ${sets.join(', ')} WHERE id::text = $${params.length - 1}::text AND tenant_id::text = $${params.length}::text RETURNING *`,
+            params
+        );
+        if (result.rows.length === 0) return res.status(404).json({ status: 'error', message: 'Building not found.' });
+        res.json({ status: 'success', data: result.rows[0] });
+    } catch (err) {
+        console.error('[Update Building Error]:', err.message);
         res.status(500).json({ status: 'error', message: err.message });
     }
 };
@@ -417,6 +481,7 @@ exports.getHierarchyTree = async (req, res) => {
     const branch_id = req.branchId || req.user?.branch_id || null;
 
     try {
+        await ensureBuildingOwnerColumn();
         // Fetch all projects for tenant
         const projectsRes = await db.query(`
             SELECT 
@@ -439,10 +504,11 @@ exports.getHierarchyTree = async (req, res) => {
 
         // Fetch all buildings
         const buildingsRes = await db.query(`
-            SELECT id, project_id, phase_id, name, floors_count 
-            FROM re_buildings 
-            WHERE tenant_id::text = $1::text
-            ORDER BY name ASC
+            SELECT b.id, b.project_id, b.phase_id, b.name, b.floors_count, b.owner_id, oc.name AS owner_name
+            FROM re_buildings b
+            LEFT JOIN customers oc ON b.owner_id::text = oc.id::text AND oc.tenant_id::text = b.tenant_id::text
+            WHERE b.tenant_id::text = $1::text
+            ORDER BY b.name ASC
         `, [tenant_id]);
 
         // Fetch all developers
