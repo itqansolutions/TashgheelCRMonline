@@ -8,6 +8,7 @@ import {
   AlertCircle, ChevronRight, RefreshCw, X, Eye, FileCheck, Layers, Sparkles
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { ar as arLocale } from 'date-fns/locale';
 import { useLanguage } from '../../context/LanguageContext';
 
 const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
@@ -84,6 +85,16 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
     available: isRTL ? 'متاحة' : 'Available', reserved: isRTL ? 'محجوزة' : 'Reserved',
     sold: isRTL ? 'مباعة' : 'Sold', rented: isRTL ? 'مؤجرة' : 'Rented', dispute: isRTL ? 'نزاع' : 'Under dispute'
   }[st] || st);
+  const ownerUnitTypeLabel = (ty) => {
+    const m = { apartment: 'شقة', villa: 'فيلا', commercial: 'تجاري', office: 'مكتب', duplex: 'دوبلكس', penthouse: 'بنتهاوس', studio: 'استوديو', townhouse: 'تاون هاوس', land: 'أرض', shop: 'محل', clinic: 'عيادة' };
+    const k = String(ty || '').toLowerCase();
+    return isRTL ? (m[k] || ty) : ty;
+  };
+  const timelineLabel = (v) => {
+    if (!isRTL || typeof v !== 'string') return v;
+    const m = { TASK: 'مهمة', UPDATED: 'تم التعديل', CREATED: 'تم الإنشاء', CALL: 'مكالمة', NOTE: 'ملاحظة', MEETING: 'اجتماع', EMAIL: 'بريد إلكتروني', DEAL: 'صفقة', INVOICE: 'فاتورة', PAYMENT: 'دفعة', SYSTEM: 'النظام' };
+    return m[v.trim().toUpperCase()] || v;
+  };
   const ownerStatusColor = (st) => ({ available: '#16a34a', reserved: '#d97706', sold: '#4f46e5', rented: '#0369a1', dispute: '#dc2626' }[st] || '#64748b');
 
   const showRealEstateTab = summary.has_real_estate === true || 
@@ -168,7 +179,7 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
                 }}>
                   {getEntityLabel(customer.entity_type)}
                 </span>
-                <span style={{
+                {String(customer.entity_type || '').toLowerCase() !== 'vendor' && <span style={{
                   padding: '3px 10px',
                   borderRadius: '20px',
                   fontSize: '11px',
@@ -178,7 +189,7 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
                   border: `1px solid ${customer.status === 'customer' || customer.status === 'active' ? 'rgba(34, 197, 94, 0.4)' : 'rgba(234, 179, 8, 0.4)'}`
                 }}>
                   {getStatusBadge(customer.status)}
-                </span>
+                </span>}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginTop: '8px', fontSize: '13px', color: '#cbd5e1' }}>
                 {customer.phone && (
@@ -457,13 +468,13 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
                     {timeline.slice(0, 5).map(item => (
                       <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#f8fafc', borderRadius: '8px', fontSize: '13px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <span style={{ fontWeight: 800, color: '#1e293b' }}>{typeof item.title === 'string' ? item.title : String(item.type || 'Activity')}</span>
-                          <span style={{ color: '#64748b' }}>{typeof item.description === 'string' ? item.description : (item.description && typeof item.description === 'object' ? (item.description.note || '') : String(item.description || ''))}</span>
+                          <span style={{ fontWeight: 800, color: '#1e293b' }}>{timelineLabel(typeof item.title === 'string' ? item.title : String(item.type || 'Activity'))}</span>
+                          <span style={{ color: '#64748b' }}>{typeof item.description === 'string' ? timelineLabel(item.description) : (item.description && typeof item.description === 'object' ? (item.description.note || '') : String(item.description || ''))}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#94a3b8', fontSize: '11px' }}>
-                          <span style={{ fontWeight: 600, color: '#475569' }}>{typeof item.actor_name === 'string' ? item.actor_name : 'System'}</span>
+                          <span style={{ fontWeight: 600, color: '#475569' }}>{timelineLabel(typeof item.actor_name === 'string' ? item.actor_name : 'System')}</span>
                           <span>•</span>
-                          <span className="num-en">{item.timestamp ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true }) : ''}</span>
+                          <span className="num-en">{item.timestamp ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true, locale: isRTL ? arLocale : undefined }) : ''}</span>
                         </div>
                       </div>
                     ))}
@@ -1009,7 +1020,7 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
                           <span className="num-en">{u.unit_number || u.name || `#${u.id}`}</span>{u.name && u.unit_number ? ` · ${u.name}` : ''}
                         </div>
                         <div style={{ fontSize: '12px', color: '#64748b', marginTop: 2 }}>
-                          {[u.project_name, u.type, String(u.transaction_type || 'sale').toLowerCase() === 'rent' ? (isRTL ? 'إيجار' : 'For rent') : (isRTL ? 'بيع' : 'For sale')].filter(Boolean).join(' · ')}
+                          {[u.project_name, ownerUnitTypeLabel(u.type), String(u.transaction_type || 'sale').toLowerCase() === 'rent' ? (isRTL ? 'إيجار' : 'For rent') : (isRTL ? 'بيع' : 'For sale')].filter(Boolean).join(' · ')}
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1077,16 +1088,16 @@ const Customer360Workspace = ({ customerId, initialCustomer, onClose }) => {
                         </div>
                         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 16px' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                            <span style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a' }}>{typeof item.title === 'string' ? item.title : String(item.type || 'Activity')}</span>
+                            <span style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a' }}>{timelineLabel(typeof item.title === 'string' ? item.title : String(item.type || 'Activity'))}</span>
                             <span className="num-en" style={{ fontSize: '11px', color: '#94a3b8' }}>
                               {item.timestamp ? new Date(item.timestamp).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                             </span>
                           </div>
                           <div style={{ fontSize: '13px', color: '#334155', lineHeight: '1.5' }}>
-                            {typeof item.description === 'string' ? item.description : (item.description && typeof item.description === 'object' ? (item.description.note || '') : String(item.description || ''))}
+                            {typeof item.description === 'string' ? timelineLabel(item.description) : (item.description && typeof item.description === 'object' ? (item.description.note || '') : String(item.description || ''))}
                           </div>
                           <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', fontWeight: 600 }}>
-                            {t('customers.executedBy', 'Executed by:')} <span style={{ color: '#4f46e5' }}>{typeof item.actor_name === 'string' ? item.actor_name : 'System'}</span>
+                            {t('customers.executedBy', 'Executed by:')} <span style={{ color: '#4f46e5' }}>{timelineLabel(typeof item.actor_name === 'string' ? item.actor_name : 'System')}</span>
                           </div>
                         </div>
                       </div>

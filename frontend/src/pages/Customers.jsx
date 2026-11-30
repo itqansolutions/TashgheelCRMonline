@@ -514,7 +514,7 @@ const Customers = ({ mode = 'customers' }) => {
   const columns = [
     {
       key: 'name',
-      label: t('customers.customerName', 'Customer Name'),
+      label: ownersMode ? (isRTL ? 'اسم المالك' : 'Owner Name') : t('customers.customerName', 'Customer Name'),
       render: (val, item) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', flexShrink: 0 }}>
@@ -662,7 +662,7 @@ const Customers = ({ mode = 'customers' }) => {
         if (!st.total) return <span style={{ color: '#94a3b8' }}>—</span>;
         return (
           <span style={{ fontSize: 12, fontWeight: 700 }}>
-            <span className="num-en">{st.total}</span> {isRTL ? 'وحدة' : 'units'}
+            <span className="num-en">{st.total}</span> {isRTL ? 'وحدة' : (st.total === 1 ? 'unit' : 'units')}
             {(st.sold > 0 || st.rented > 0) && (
               <span style={{ color: '#64748b', fontWeight: 600 }}>
                 {' · '}{st.sold > 0 && <>{isRTL ? 'مباع' : 'sold'} <span className="num-en">{st.sold}</span></>}
@@ -879,7 +879,7 @@ const Customers = ({ mode = 'customers' }) => {
             <button type="button" onClick={handleRunImport} disabled={!importRows?.length || importing} className="btn-primary-premium" style={{ flex: 1, justifyContent: 'center', height: '50px', opacity: (!importRows?.length || importing) ? 0.6 : 1 }}>
               {importing
                 ? (isRTL ? 'جاري الاستيراد...' : 'Importing...')
-                : (isRTL ? `تسجيل ${importRows?.length || 0} عميل` : `Register ${importRows?.length || 0} customers`)}
+                : (isRTL ? (ownersMode ? `تسجيل ${importRows?.length || 0} مالك` : `تسجيل ${importRows?.length || 0} عميل`) : (ownersMode ? `Register ${importRows?.length || 0} owners` : `Register ${importRows?.length || 0} customers`))}
             </button>
             <button type="button" onClick={() => { setShowImportModal(false); resetImportState(); }} style={{ padding: '0 28px', borderRadius: '12px', border: '2px solid var(--border)', fontWeight: 800, color: 'var(--text-muted)' }}>
               {isRTL ? 'إغلاق' : 'Close'}
@@ -894,35 +894,35 @@ const Customers = ({ mode = 'customers' }) => {
           <Phone size={18} className="search-icon" />
           <input
             type="text"
-            placeholder={t('customers.searchPlaceholder', 'Search by Name, Phone, Form Name, or Notes...')}
+            placeholder={ownersMode ? (isRTL ? 'بحث بالاسم أو رقم الهاتف أو الملاحظات...' : 'Search by name, phone, or notes...') : t('customers.searchPlaceholder', 'Search by Name, Phone, Form Name, or Notes...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
-        <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+        {!ownersMode && <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
           <option value="all">{t('customers.allSources', 'All Sources')}</option>
           {(leadSources || []).map(s => (
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
           <option value="direct">{t('customers.directOther', 'Direct / Other')}</option>
-        </select>
+        </select>}
 
-        <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
+        {!ownersMode && <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
           <option value="all">{t('customers.allClassifications', 'All Classifications')}</option>
           <option value="unclassified">{t('customers.unclassified', 'Unclassified')}</option>
           {(customerClassifications || []).map(cc => (
             <option key={cc.id} value={cc.id}>{cc.name}</option>
           ))}
-        </select>
+        </select>}
 
-        <select value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
+        {!ownersMode && <select value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
           <option value="all">{t('customers.allAreas', 'All Areas')}</option>
           <option value="no_area">{t('customers.noArea', 'No Area')}</option>
           {(customerAreas || []).map(ca => (
             <option key={ca.id} value={ca.id}>{ca.name}</option>
           ))}
-        </select>
+        </select>}
 
         {!ownersMode && <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
           <option value="all">{t('customers.allEntities', 'All Entities')}</option>
@@ -931,7 +931,7 @@ const Customers = ({ mode = 'customers' }) => {
           <option value="broker">{t('customers.entityBroker', 'Brokers')}</option>
         </select>}
 
-        {isRealEstate && (
+        {isRealEstate && !ownersMode && (
           <select value={roomsFilter} onChange={(e) => setRoomsFilter(e.target.value)}>
             <option value="">{t('customers.preferredRooms', 'Preferred Rooms')}</option>
             <option value="1">{t('customers.room', '1 Room')}</option>
@@ -1079,14 +1079,16 @@ const Customers = ({ mode = 'customers' }) => {
             setIsViewingDetails(false);
         }}
         title={isViewingDetails 
-          ? (t('customers.customer360Workspace', 'Customer 360 Workspace — {name}', { name: editingCustomer?.name || '' }))
+          ? (ownersMode ? `${isRTL ? 'مساحة المالك 360°' : 'Owner 360 Workspace'} — ${editingCustomer?.name || ''}` : t('customers.customer360Workspace', 'Customer 360 Workspace — {name}', { name: editingCustomer?.name || '' }))
           : (ownersMode ? (editingCustomer ? (isRTL ? 'تعديل مالك' : 'Edit Owner') : (isRTL ? 'إضافة مالك' : 'Add Owner')) : (editingCustomer ? t('customers.editCustomer', 'Edit Customer') : t('customers.addCustomer', 'Add Customer')))}
         footer={
           !isViewingDetails ? (
             <>
               <button label="cancel addition" className="btn-cancel" onClick={() => setIsModalOpen(false)}>{t('common.cancel', 'Cancel')}</button>
               <button label="save addition" className="btn-save" onClick={handleSubmit}>
-                {editingCustomer ? t('customers.updateCustomer', 'Update Customer') : t('customers.createCustomer', 'Create Customer')}
+                {ownersMode
+                  ? (editingCustomer ? (isRTL ? 'حفظ التعديلات' : 'Update Owner') : (isRTL ? 'حفظ بيانات المالك' : 'Create Owner'))
+                  : (editingCustomer ? t('customers.updateCustomer', 'Update Customer') : t('customers.createCustomer', 'Create Customer'))}
               </button>
             </>
           ) : null
@@ -1161,6 +1163,7 @@ const Customers = ({ mode = 'customers' }) => {
                       <input
                         type="text"
                         placeholder="+20 123 456 789"
+                        dir="ltr" style={isRTL ? { textAlign: 'right' } : undefined}
                         value={formData.phone}
                         onChange={(e) => setFormData({...formData, phone: e.target.value})}
                       />
