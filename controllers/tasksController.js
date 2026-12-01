@@ -124,7 +124,6 @@ exports.getTasks = async (req, res) => {
         AND (t.assigned_to = $3 
              OR t.director_id = $3 
              OR t.created_by = $3
-             OR t.assigned_to IN (SELECT id FROM users WHERE manager_id = $3 AND tenant_id::text = $1::text)
              ${deptFilter}
              OR EXISTS (SELECT 1 FROM task_followers tf WHERE tf.task_id = t.id AND tf.user_id = $3))
       `;
@@ -357,7 +356,7 @@ exports.updateTask = async (req, res) => {
           deptSql = 'OR department_id = ANY($4::int[])';
         }
         const subCheck = await client.query(
-          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND (manager_id = $3 ${deptSql})`,
+          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL ${deptSql})`,
           params
         );
         if (subCheck.rows.length > 0) canUpdate = true;
@@ -521,7 +520,7 @@ exports.deleteTask = async (req, res) => {
           deptSql = 'OR department_id = ANY($4::int[])';
         }
         const subCheck = await db.query(
-          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND (manager_id = $3 ${deptSql})`,
+          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL ${deptSql})`,
           params
         );
         if (subCheck.rows.length > 0) canDelete = true;
