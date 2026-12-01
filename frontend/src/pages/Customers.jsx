@@ -362,7 +362,7 @@ const Customers = ({ mode = 'customers' }) => {
         preferred_area_min: r.preferred_area_min, preferred_area_max: r.preferred_area_max,
         preferred_location: r.preferred_location, preferred_rooms: r.preferred_rooms
       }));
-      const res = await api.post('/customers/bulk-import', { rows: payloadRows });
+      const res = await api.post('/customers/bulk-import', { rows: payloadRows, screen: ownersMode ? 'owners' : 'customers' });
       const data = res.data?.data || {};
       setImportResult({
         total: data.total ?? importRows.length,

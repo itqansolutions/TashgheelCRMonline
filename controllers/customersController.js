@@ -489,8 +489,8 @@ const BULK_ENTITY_ALIASES = {
   'partner': 'partner', 'شريك': 'partner'
 };
 
-// New type labels that mean "owner-side" records and so go to the Owners screen.
-const BULK_OWNER_LIKE_TYPES = new Set(['بواب', 'البواب', 'doorman', 'doorkeeper', 'caretaker']);
+// Type values that are just the plain record kind: they do not become a classification.
+const BULK_PLAIN_TYPE_NAMES = new Set(Object.keys(BULK_ENTITY_ALIASES).map(k => k.normalize('NFKC').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim().toLowerCase()));
 
 const BULK_STATUS_ALIASES = {
   'lead': 'lead', 'محتمل': 'lead',
@@ -504,6 +504,7 @@ const BULK_STATUS_ALIASES = {
 exports.bulkImportCustomers = async (req, res) => {
   const tenant_id = req.user.tenant_id;
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  const importFromOwners = req.body?.screen === 'owners';
 
   if (rows.length === 0) {
     return res.status(400).json({ status: 'error', code: 'NO_ROWS', message: 'No rows to import.' });
@@ -576,21 +577,16 @@ exports.bulkImportCustomers = async (req, res) => {
           skippedDuplicates.push({ row: rowNo, name, reason: 'email' }); continue;
         }
 
-        let entity_type = 'customer';
+        // The screen decides the record kind (Ali 2026-12-01): an import from the
+        // Owners screen makes every row an owner (vendor); an import from the
+        // Customers screen makes every row a customer. The file's type column is
+        // kept as the classification (auto-created when new).
+        const entity_type = importFromOwners ? 'vendor' : 'customer';
         let newTypeLabel = null;
         let pendingClassName = null;
         let pendingAreaName = null;
         const entityName = str(raw.entity_type);
-        if (entityName) {
-          entity_type = BULK_ENTITY_ALIASES[bulkNormName(entityName)] || null;
-          if (!entity_type) {
-            // New type value (Ali 2026-12-01): never reject. Doorman-style records
-            // belong to the Owners screen (entity_type vendor); any other new value
-            // stays a customer. In both cases the typed label is kept as a classification.
-            entity_type = BULK_OWNER_LIKE_TYPES.has(bulkNormName(entityName)) ? 'vendor' : 'customer';
-            newTypeLabel = entityName;
-          }
-        }
+        if (entityName && !BULK_PLAIN_TYPE_NAMES.has(bulkNormName(entityName))) newTypeLabel = entityName;
 
         let status = 'lead';
         const statusName = str(raw.status);
