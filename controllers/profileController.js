@@ -217,11 +217,11 @@ exports.getUnits = async (req, res) => {
       // users has no manager_id column: team = own records + users in the manager's accessible departments
       const deptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
       if (deptIds && deptIds.length > 0) {
-        whereClauses.push(`(u.assigned_to = $${idx} OR u.assigned_to IN (SELECT id FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
+        whereClauses.push(`(u.assigned_to::text = $${idx}::text OR u.assigned_to::text IN (SELECT id::text FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
         params.push(req.user.id, deptIds);
         idx += 2;
       } else {
-        whereClauses.push(`u.assigned_to = $${idx}`);
+        whereClauses.push(`u.assigned_to::text = $${idx}::text`);
         params.push(req.user.id);
         idx++;
       }
