@@ -447,7 +447,7 @@ test('Safety net: mapping conflict that bypassed the lock rolls back atomically 
 test('Locks are taken in a fixed order (lead -> contact -> source) so concurrent ingests cannot deadlock', async () => {
   const { s } = makeFakeDb(); seedTenant(s, TA);
   await svc.ingestLead(TA, { id: 'ord-1', phone: '+2093', email: 'o@x.com' });
-  const kinds = s.lockLog.map(k => k.split(':')[1]);
+  const kinds = s.lockLog.filter(k => !/^pf:teams?:/.test(k)).map(k => k.split(':')[1]); // pf:teams, pf:team:* (smart distribution) come last, always teams -> team
   assert.deepEqual(kinds, ['lead', 'contact', 'contact', 'source']);
 });
 
