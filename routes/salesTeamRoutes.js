@@ -17,6 +17,9 @@ router.get('/:id', controller.getSalesTeamById);
 router.put('/:id', authorize(['admin', 'manager', 'supervisor']), controller.updateSalesTeam);
 router.delete('/:id', authorize(['admin', 'manager', 'supervisor']), controller.deleteSalesTeam);
 
+router.get('/:id/pf-rules', controller.getPfRules);
+router.put('/:id/pf-rules', authorize(['admin', 'manager', 'supervisor']), controller.setPfRules);
+
 // Sales Team Members Management
 router.post('/:id/members', authorize(['admin', 'manager', 'supervisor']), controller.addTeamMember);
 router.patch('/:id/members/:userId', controller.updateTeamMember);

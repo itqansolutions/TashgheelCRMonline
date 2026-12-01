@@ -974,6 +974,44 @@ function normalizeLead(raw) {
  */
 
 /**
+ * Does a team's Property Finder routing rule match the advertised unit?
+ * Every criterion that is set on the rule must match (AND); an empty criterion means "any".
+ * A criterion whose unit field is missing does NOT match (the lead then falls to the default even split).
+ */
+function pfRuleMatchesUnit(rule, unit, effectiveBranchId) {
+  const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+  let hasCriterion = false;
+  if (rule.property_type != null && norm(rule.property_type) !== '') {
+    hasCriterion = true;
+    if (norm(unit.type) !== norm(rule.property_type)) return false;
+  }
+  if (rule.transaction_type != null && norm(rule.transaction_type) !== '') {
+    hasCriterion = true;
+    if (norm(unit.transaction_type) !== norm(rule.transaction_type)) return false;
+  }
+  const hasMin = rule.price_min != null && rule.price_min !== '';
+  const hasMax = rule.price_max != null && rule.price_max !== '';
+  if (hasMin || hasMax) {
+    hasCriterion = true;
+    const price = unit.price == null || unit.price === '' ? NaN : Number(unit.price);
+    if (!Number.isFinite(price) || price <= 0) return false;
+    if (hasMin && price < Number(rule.price_min)) return false;
+    if (hasMax && price > Number(rule.price_max)) return false;
+  }
+  if (rule.area_text != null && norm(rule.area_text) !== '') {
+    hasCriterion = true;
+    const hay = `${norm(unit.location)} ${norm(unit.project_name)}`;
+    if (!norm(unit.location) && !norm(unit.project_name)) return false;
+    if (!hay.includes(norm(rule.area_text))) return false;
+  }
+  if (rule.branch_id != null && String(rule.branch_id) !== '') {
+    hasCriterion = true;
+    if (String(effectiveBranchId == null ? '' : effectiveBranchId) !== String(rule.branch_id)) return false;
+  }
+  return hasCriterion;
+}
+
+/**
  * 🎯 Batch D: Smart Lead Distribution Engine
  * Deterministically resolves the most qualified sales representative or safe fallback
  * for an incoming Property Finder lead.
@@ -987,6 +1025,7 @@ function normalizeLead(raw) {
  */
 async function resolveSmartLeadAssignment(q, tenantId, branchId, associatedUnitId, settings = {}) {
   let targetTeam = null;
+  let candidateTeams = [];
 
   try {
     // Schema-safety check: Ensure BOTH sales_teams AND sales_team_members exist before querying them,
@@ -1014,76 +1053,130 @@ async function resolveSmartLeadAssignment(q, tenantId, branchId, associatedUnitI
         }
       }
 
+      // Level 1: split across teams. Every active team in scope is a candidate, ordered by the
+      // fewest Property Finder leads received today (even split), ties by id.
+      // A branch-specific team is no longer preferred over a tenant-wide one: all in-scope teams share the leads.
+      await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`pf:teams:${tenantId}`]).catch(() => null);
       const teamsRes = await q(`
-        SELECT id, name, manager_id, leader_id, distribution_method, max_active_leads_per_rep, branch_id
-        FROM sales_teams
-        WHERE tenant_id::text = $1::text AND is_active = true
-          AND (branch_id::text = $2::text OR branch_id IS NULL)
-        ORDER BY (branch_id IS NOT NULL) DESC, id ASC
-        LIMIT 1
+        SELECT st.id, st.name, st.manager_id, st.leader_id, st.distribution_method, st.max_active_leads_per_rep, st.branch_id,
+               (SELECT COUNT(*)::int FROM deals dpf
+                 WHERE dpf.tenant_id::text = st.tenant_id::text
+                   AND dpf.source_type = 'property_finder'
+                   AND dpf.created_at >= CURRENT_DATE
+                   AND dpf.assigned_to IN (SELECT m.user_id FROM sales_team_members m WHERE m.team_id = st.id AND m.tenant_id::text = st.tenant_id::text)
+               ) AS pf_leads_today
+        FROM sales_teams st
+        WHERE st.tenant_id::text = $1::text AND st.is_active = true
+          AND (st.branch_id::text = $2::text OR st.branch_id IS NULL)
+        ORDER BY pf_leads_today ASC, st.id ASC
       `, [tenantId, effectiveBranchId || '']).catch(() => ({ rows: [] }));
 
       if (teamsRes.rows && teamsRes.rows.length > 0) {
-        targetTeam = teamsRes.rows[0];
+        candidateTeams = teamsRes.rows;
+
+        // Optional per-team routing rules (property type / transaction type / price range / area / branch).
+        // A lead that matches at least one rule goes to the teams whose rules match it (still evenly split among them).
+        // No matching rule, no rules at all, a missing unit/field or any error here => default even split across all teams.
+        try {
+          const rulesTbl = await q(`SELECT to_regclass('sales_team_pf_rules') AS t`).catch(() => null);
+          if (rulesTbl && rulesTbl.rows && rulesTbl.rows[0] && rulesTbl.rows[0].t && associatedUnitId) {
+            const ruleRes = await q(
+              `SELECT * FROM sales_team_pf_rules WHERE tenant_id::text = $1::text AND is_active = true AND team_id = ANY($2::int[])`,
+              [tenantId, candidateTeams.map((t) => t.id)]
+            ).catch(() => ({ rows: [] }));
+            if (ruleRes.rows && ruleRes.rows.length > 0) {
+              const unitRes = await q(
+                `SELECT * FROM re_units WHERE id::text = $1::text AND tenant_id::text = $2::text`,
+                [associatedUnitId, tenantId]
+              ).catch(() => ({ rows: [] }));
+              const unit = unitRes.rows && unitRes.rows[0];
+              if (unit) {
+                const matchedIds = new Set(
+                  ruleRes.rows.filter((r) => pfRuleMatchesUnit(r, unit, effectiveBranchId)).map((r) => r.team_id)
+                );
+                if (matchedIds.size > 0) {
+                  const matched = candidateTeams.filter((t) => matchedIds.has(t.id));
+                  const rest = candidateTeams.filter((t) => !matchedIds.has(t.id));
+                  candidateTeams = [...matched, ...rest];
+                }
+              }
+            }
+          }
+        } catch (ruleErr) {
+          // Rules are an optional refinement: never break intake.
+        }
+        targetTeam = candidateTeams[0];
       }
     }
   } catch (err) {
     targetTeam = null;
   }
 
-  // 2. Select Eligible Team Member
+  // 2. Level 2: pick an eligible member inside the first team (in even-split order) that has one.
   if (targetTeam) {
-    try {
-      // Concurrency & Quota Protection: Acquire an advisory lock on the team for the duration of this transaction.
-      // This serializes candidate selection and deal creation among concurrent leads targeting this team,
-      // guaranteeing that each concurrent lead runs candidate selection against committed deals,
-      // preventing race conditions that could exceed a rep's daily_lead_quota or team max_active_leads_per_rep.
-      await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`pf:team:${tenantId}:${targetTeam.id}`]).catch(() => null);
+    for (const team of candidateTeams) {
+      try {
+        // Concurrency & Quota Protection: Acquire an advisory lock on the team for the duration of this transaction.
+        // This serializes candidate selection and deal creation among concurrent leads targeting this team,
+        // guaranteeing that each concurrent lead runs candidate selection against committed deals,
+        // preventing race conditions that could exceed a rep's daily_lead_quota or team max_active_leads_per_rep.
+        await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`pf:team:${tenantId}:${team.id}`]).catch(() => null);
 
-      const maxLeads = parseInt(targetTeam.max_active_leads_per_rep, 10) || 20;
-      const candidateRes = await q(`
-        SELECT
-          stm.id as membership_id,
-          stm.user_id,
-          stm.daily_lead_quota,
-          u.name as user_name,
-          COUNT(d_today.id)::int as leads_today,
-          COUNT(d_active.id)::int as active_deals
-        FROM sales_team_members stm
-        JOIN users u ON u.id = stm.user_id AND u.tenant_id::text = stm.tenant_id::text
-        LEFT JOIN deals d_today ON d_today.assigned_to = u.id 
-          AND d_today.tenant_id::text = stm.tenant_id::text 
-          AND d_today.source_type = 'property_finder' 
-          AND d_today.created_at >= CURRENT_DATE
-        LEFT JOIN deals d_active ON d_active.assigned_to = u.id 
-          AND d_active.tenant_id::text = stm.tenant_id::text 
-          AND d_active.pipeline_stage NOT IN ('won', 'lost', 'cancelled')
-        WHERE stm.team_id = $1 
-          AND stm.tenant_id::text = $2::text 
-          AND stm.is_active = true 
-          AND COALESCE(u.is_working, true) = true
-        GROUP BY stm.id, stm.user_id, stm.daily_lead_quota, u.name
-        HAVING COUNT(d_today.id) < stm.daily_lead_quota
-           AND COUNT(d_active.id) < $3
-        ORDER BY active_deals ASC, leads_today ASC, stm.id ASC
-        LIMIT 1
-        FOR UPDATE OF stm
-      `, [targetTeam.id, tenantId, maxLeads]).catch(() => ({ rows: [] }));
+        const maxLeads = parseInt(team.max_active_leads_per_rep, 10) || 20;
+        // The team's own method decides who gets the lead: round_robin = least recently given a PF lead; anything else = least loaded.
+        const isRoundRobin = team.distribution_method === 'round_robin';
+        const orderBy = isRoundRobin
+          ? 'ORDER BY last_pf_at ASC NULLS FIRST, stm.id ASC'
+          : 'ORDER BY active_deals ASC, leads_today ASC, stm.id ASC';
+        const candidateRes = await q(`
+          SELECT
+            stm.id as membership_id,
+            stm.user_id,
+            stm.daily_lead_quota,
+            u.name as user_name,
+            COUNT(d_today.id)::int as leads_today,
+            COUNT(d_active.id)::int as active_deals,
+            (SELECT MAX(dl.created_at) FROM deals dl
+               WHERE dl.assigned_to = stm.user_id
+                 AND dl.tenant_id::text = stm.tenant_id::text
+                 AND dl.source_type = 'property_finder') as last_pf_at
+          FROM sales_team_members stm
+          JOIN users u ON u.id = stm.user_id AND u.tenant_id::text = stm.tenant_id::text
+          LEFT JOIN deals d_today ON d_today.assigned_to = u.id 
+            AND d_today.tenant_id::text = stm.tenant_id::text 
+            AND d_today.source_type = 'property_finder' 
+            AND d_today.created_at >= CURRENT_DATE
+          LEFT JOIN deals d_active ON d_active.assigned_to = u.id 
+            AND d_active.tenant_id::text = stm.tenant_id::text 
+            AND d_active.pipeline_stage NOT IN ('won', 'lost', 'cancelled')
+          WHERE stm.team_id = $1 
+            AND stm.tenant_id::text = $2::text 
+            AND stm.is_active = true 
+            AND COALESCE(u.is_working, true) = true
+          GROUP BY stm.id, stm.user_id, stm.daily_lead_quota, u.name
+          HAVING COUNT(d_today.id) < stm.daily_lead_quota
+             AND COUNT(d_active.id) < $3
+          ${orderBy}
+          LIMIT 1
+          FOR UPDATE OF stm
+        `, [team.id, tenantId, maxLeads]).catch(() => ({ rows: [] }));
 
-      if (candidateRes.rows && candidateRes.rows.length > 0) {
-        const selected = candidateRes.rows[0];
-        return {
-          assignedTo: selected.user_id,
-          assigneeName: selected.user_name,
-          teamId: targetTeam.id,
-          teamName: targetTeam.name,
-          method: 'team_least_loaded',
-          reason: `Assigned to ${selected.user_name} via team "${targetTeam.name}" (least load: ${selected.active_deals} active deals, ${selected.leads_today}/${selected.daily_lead_quota} leads today).`,
-          needsManualAssignment: false
-        };
+        if (candidateRes.rows && candidateRes.rows.length > 0) {
+          const selected = candidateRes.rows[0];
+          const how = isRoundRobin ? 'round robin' : `least load: ${selected.active_deals} active deals`;
+          return {
+            assignedTo: selected.user_id,
+            assigneeName: selected.user_name,
+            teamId: team.id,
+            teamName: team.name,
+            method: isRoundRobin ? 'team_round_robin' : 'team_least_loaded',
+            reason: `Assigned to ${selected.user_name} via team "${team.name}" (${how}, ${selected.leads_today}/${selected.daily_lead_quota} leads today).`,
+            needsManualAssignment: false
+          };
+        }
+      } catch (err) {
+        // try the next team; fallbacks follow if none has an eligible member
       }
-    } catch (err) {
-      // Fallback proceeds
     }
 
     // 3. Fallback Step 1: Team Leader
@@ -1743,6 +1836,7 @@ module.exports = {
   setListingStatus,
   ingestLead,
   resolveSmartLeadAssignment,
+  pfRuleMatchesUnit,
   pullLeads,
   normalizeLead,
   processWebhookEvent,

@@ -69,6 +69,7 @@ const Salesmen = () => {
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState(null);
   const [savingTeam, setSavingTeam] = useState(false);
+  const [pfRules, setPfRules] = useState([]);
   const [teamForm, setTeamForm] = useState({
     name: '',
     description: '',
@@ -296,6 +297,12 @@ const Salesmen = () => {
         max_active_leads_per_rep: 20
       });
     }
+    setPfRules([]);
+    if (team) {
+      api.get(`/sales-teams/${team.id}/pf-rules`)
+        .then((r) => setPfRules(r.data?.data || []))
+        .catch(() => setPfRules([]));
+    }
     setShowTeamModal(true);
   };
 
@@ -313,9 +320,14 @@ const Salesmen = () => {
     try {
       if (editingTeamId) {
         await api.put(`/sales-teams/${editingTeamId}`, teamForm);
+        await api.put(`/sales-teams/${editingTeamId}/pf-rules`, { rules: pfRules });
         toast.success(isRTL ? 'تم تحديث فريق المبيعات بنجاح' : 'Sales team updated successfully');
       } else {
-        await api.post('/sales-teams', teamForm);
+        const created = await api.post('/sales-teams', teamForm);
+        const newId = created.data?.data?.id;
+        if (newId && pfRules.length > 0) {
+          await api.put(`/sales-teams/${newId}/pf-rules`, { rules: pfRules });
+        }
         toast.success(isRTL ? 'تم إنشاء فريق المبيعات بنجاح' : 'Sales team created successfully');
       }
       setShowTeamModal(false);
@@ -2276,6 +2288,43 @@ const Salesmen = () => {
                 </div>
               </div>
 
+              <div style={{ marginTop: '16px', padding: '12px', border: '1.5px dashed #cbd5e1', borderRadius: '12px', background: '#f8fafc' }}>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                  {isRTL ? 'قواعد استقبال Property Finder (اختياري)' : 'Property Finder routing rules (optional)'}
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '10px' }}>
+                  {isRTL
+                    ? 'الليد اللي يطابق قاعدة يروح للفرق اللي قواعدها تطابقه. من غير قاعدة مطابقة يتوزع بالتساوي بين كل الفرق. السعر هو سعر الوحدة المعلن عنها.'
+                    : 'A lead matching a rule goes to the teams whose rules match it. With no match it is split evenly across all teams. Price is the advertised unit price.'}
+                </div>
+                {pfRules.map((rule, idx) => {
+                  const setRule = (patch) => setPfRules(pfRules.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+                  const inp = { width: '100%', padding: '8px 10px', border: '1.5px solid #e2e8f0', borderRadius: '8px', fontSize: '12px', boxSizing: 'border-box', background: '#fff' };
+                  return (
+                    <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #e2e8f0' }}>
+                      <input style={inp} placeholder={isRTL ? 'نوع العقار (مثال: Apartment)' : 'Property type (e.g. Apartment)'} value={rule.property_type || ''} onChange={(e) => setRule({ property_type: e.target.value })} />
+                      <select style={inp} value={rule.transaction_type || ''} onChange={(e) => setRule({ transaction_type: e.target.value })}>
+                        <option value="">{isRTL ? 'بيع/إيجار: أي' : 'Sale/Rent: any'}</option>
+                        <option value="sale">{isRTL ? 'بيع' : 'Sale'}</option>
+                        <option value="rent">{isRTL ? 'إيجار' : 'Rent'}</option>
+                      </select>
+                      <select style={inp} value={rule.branch_id || ''} onChange={(e) => setRule({ branch_id: e.target.value })}>
+                        <option value="">{isRTL ? 'الفرع: أي' : 'Branch: any'}</option>
+                        {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                      </select>
+                      <input style={inp} type="number" min="0" placeholder={isRTL ? 'السعر من' : 'Price from'} value={rule.price_min ?? ''} onChange={(e) => setRule({ price_min: e.target.value })} />
+                      <input style={inp} type="number" min="0" placeholder={isRTL ? 'السعر إلى' : 'Price to'} value={rule.price_max ?? ''} onChange={(e) => setRule({ price_max: e.target.value })} />
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <input style={inp} placeholder={isRTL ? 'المنطقة' : 'Area'} value={rule.area_text || ''} onChange={(e) => setRule({ area_text: e.target.value })} />
+                        <button type="button" onClick={() => setPfRules(pfRules.filter((_, i) => i !== idx))} style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', padding: '0 10px', cursor: 'pointer', fontWeight: 800 }}>×</button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button type="button" onClick={() => setPfRules([...pfRules, {}])} style={{ border: '1.5px solid #cbd5e1', background: '#fff', borderRadius: '8px', padding: '6px 12px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                  {isRTL ? '+ إضافة قاعدة' : '+ Add rule'}
+                </button>
+              </div>
 
             </form>
 </Modal>

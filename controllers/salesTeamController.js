@@ -806,3 +806,95 @@ exports.removeTeamMember = async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Failed to remove team member.' });
   }
 };
+
+// ── PF ROUTING RULES (optional split criteria between teams for Property Finder intake) ──
+const PF_RULE_FIELDS = ['property_type', 'transaction_type', 'price_min', 'price_max', 'area_text', 'branch_id'];
+
+async function loadTeamForRules(req, res) {
+  const teamId = parseInt(req.params.id, 10);
+  if (isNaN(teamId)) {
+    res.status(400).json({ status: 'error', message: 'Invalid team ID.' });
+    return null;
+  }
+  const r = await db.query(`SELECT id, department_id FROM sales_teams WHERE id = $1 AND tenant_id::text = $2::text`, [teamId, req.user.tenant_id]);
+  if (r.rows.length === 0) {
+    res.status(404).json({ status: 'error', message: 'Sales team not found.' });
+    return null;
+  }
+  if (req.user.role !== 'admin') {
+    const ok = await verifyDepartmentScope(req.user, r.rows[0].department_id);
+    if (!ok) {
+      res.status(403).json({ status: 'error', message: 'Not authorized for this team.' });
+      return null;
+    }
+  }
+  return r.rows[0];
+}
+
+exports.getPfRules = async (req, res) => {
+  try {
+    const team = await loadTeamForRules(req, res);
+    if (!team) return;
+    const r = await db.query(
+      `SELECT id, property_type, transaction_type, price_min, price_max, area_text, branch_id, is_active
+       FROM sales_team_pf_rules WHERE team_id = $1 AND tenant_id::text = $2::text ORDER BY id`,
+      [team.id, req.user.tenant_id]
+    ).catch(() => ({ rows: [] }));
+    res.json({ status: 'success', data: r.rows });
+  } catch (err) {
+    console.error('getPfRules error:', err.message);
+    res.status(500).json({ status: 'error', message: 'Failed to load rules.' });
+  }
+};
+
+// Replaces the full rule set of a team.
+exports.setPfRules = async (req, res) => {
+  const rules = Array.isArray(req.body && req.body.rules) ? req.body.rules : null;
+  if (!rules || rules.length > 50) {
+    return res.status(400).json({ status: 'error', message: 'rules must be an array (max 50).' });
+  }
+  const clean = [];
+  for (const raw of rules) {
+    const row = {};
+    for (const f of PF_RULE_FIELDS) {
+      const v = raw ? raw[f] : null;
+      row[f] = v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim();
+    }
+    for (const f of ['price_min', 'price_max']) {
+      if (row[f] !== null && (!Number.isFinite(Number(row[f])) || Number(row[f]) < 0)) {
+        return res.status(400).json({ status: 'error', message: `${f} must be a non-negative number.` });
+      }
+    }
+    if (row.price_min !== null && row.price_max !== null && Number(row.price_min) > Number(row.price_max)) {
+      return res.status(400).json({ status: 'error', message: 'price_min cannot exceed price_max.' });
+    }
+    if (PF_RULE_FIELDS.every((f) => row[f] === null)) continue; // empty rule rows are ignored
+    clean.push(row);
+  }
+  try {
+    const team = await loadTeamForRules(req, res);
+    if (!team) return;
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM sales_team_pf_rules WHERE team_id = $1 AND tenant_id::text = $2::text`, [team.id, req.user.tenant_id]);
+      for (const row of clean) {
+        await client.query(
+          `INSERT INTO sales_team_pf_rules (tenant_id, team_id, property_type, transaction_type, price_min, price_max, area_text, branch_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [req.user.tenant_id, team.id, row.property_type, row.transaction_type, row.price_min, row.price_max, row.area_text, row.branch_id]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+    res.json({ status: 'success', data: { count: clean.length } });
+  } catch (err) {
+    console.error('setPfRules error:', err.message);
+    res.status(500).json({ status: 'error', message: 'Failed to save rules.' });
+  }
+};
