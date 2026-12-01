@@ -489,6 +489,9 @@ const BULK_ENTITY_ALIASES = {
   'partner': 'partner', 'شريك': 'partner'
 };
 
+// New type labels that mean "owner-side" records and so go to the Owners screen.
+const BULK_OWNER_LIKE_TYPES = new Set(['بواب', 'البواب', 'doorman', 'doorkeeper', 'caretaker']);
+
 const BULK_STATUS_ALIASES = {
   'lead': 'lead', 'محتمل': 'lead',
   'active': 'active', 'نشط': 'active', 'عميل نشط': 'active',
@@ -543,6 +546,8 @@ exports.bulkImportCustomers = async (req, res) => {
     const created = [];
     const errors = [];
     const skippedDuplicates = [];
+    const createdAreas = new Set();
+    const createdClassifications = new Set();
 
     for (let i = 0; i < rows.length; i++) {
       const raw = rows[i] || {};
@@ -572,10 +577,19 @@ exports.bulkImportCustomers = async (req, res) => {
         }
 
         let entity_type = 'customer';
+        let newTypeLabel = null;
+        let pendingClassName = null;
+        let pendingAreaName = null;
         const entityName = str(raw.entity_type);
         if (entityName) {
           entity_type = BULK_ENTITY_ALIASES[bulkNormName(entityName)] || null;
-          if (!entity_type) { fail(`Unknown entity type "${entityName}". Use: customer, vendor, broker, partner.`); continue; }
+          if (!entity_type) {
+            // New type value (Ali 2026-12-01): never reject. Doorman-style records
+            // belong to the Owners screen (entity_type vendor); any other new value
+            // stays a customer. In both cases the typed label is kept as a classification.
+            entity_type = BULK_OWNER_LIKE_TYPES.has(bulkNormName(entityName)) ? 'vendor' : 'customer';
+            newTypeLabel = entityName;
+          }
         }
 
         let status = 'lead';
@@ -597,16 +611,17 @@ exports.bulkImportCustomers = async (req, res) => {
         const classificationName = str(raw.classification);
         if (classificationName) {
           const cls = clsByName.get(bulkNormName(classificationName));
-          if (!cls) { fail(`Classification "${classificationName}" was not found (add it from the customers screen first).`); continue; }
-          classification_id = cls.id;
+          if (cls) classification_id = cls.id; else pendingClassName = classificationName;
+        } else if (newTypeLabel) {
+          const cls = clsByName.get(bulkNormName(newTypeLabel));
+          if (cls) classification_id = cls.id; else pendingClassName = newTypeLabel;
         }
 
         let area_id = null;
         const areaName = str(raw.area);
         if (areaName) {
           const ar = areaByName.get(bulkNormName(areaName));
-          if (!ar) { fail(`Area "${areaName}" was not found (add it from the customers screen first).`); continue; }
-          area_id = ar.id;
+          if (ar) area_id = ar.id; else pendingAreaName = areaName;
         }
 
         let manager_id = null;
@@ -626,6 +641,27 @@ exports.bulkImportCustomers = async (req, res) => {
           if (Number.isNaN(v)) { fail(`The ${label} value must be a number.`); }
         }
         if (errors.length && errors[errors.length - 1].row === rowNo) continue;
+
+        // Every check passed: only now create missing areas/classifications, so a
+        // rejected row never leaves an orphan area behind.
+        if (pendingAreaName) {
+          const ins = await db.query(
+            `INSERT INTO customer_areas (name, tenant_id) VALUES ($1, $2) RETURNING id, name`,
+            [pendingAreaName.slice(0, 100), tenant_id]
+          );
+          area_id = ins.rows[0].id;
+          areaByName.set(bulkNormName(pendingAreaName), ins.rows[0]);
+          createdAreas.add(pendingAreaName);
+        }
+        if (pendingClassName) {
+          const ins = await db.query(
+            `INSERT INTO customer_classifications (name, tenant_id) VALUES ($1, $2) RETURNING id, name`,
+            [pendingClassName.slice(0, 100), tenant_id]
+          );
+          classification_id = ins.rows[0].id;
+          clsByName.set(bulkNormName(pendingClassName), ins.rows[0]);
+          createdClassifications.add(pendingClassName);
+        }
 
         const result = await db.query(
           `INSERT INTO customers (
@@ -658,6 +694,8 @@ exports.bulkImportCustomers = async (req, res) => {
         created_count: created.length,
         error_count: errors.length,
         duplicate_count: skippedDuplicates.length,
+        created_areas: [...createdAreas],
+        created_classifications: [...createdClassifications],
         created,
         errors,
         skipped_duplicates: skippedDuplicates
