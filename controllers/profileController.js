@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const accessScopeService = require('../services/accessScopeService');
 
 // @desc    Get profile tasks (lazy loaded)
 // @route   GET /api/profile/tasks
@@ -23,9 +24,17 @@ exports.getTasks = async (req, res) => {
     }
 
     if (isTeamView) {
-      whereClauses.push(`t.assigned_to IN (SELECT id FROM users WHERE manager_id = $${idx})`);
-      params.push(req.user.id);
-      idx++;
+      // users has no manager_id column: team = own records + users in the manager's accessible departments
+      const deptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
+      if (deptIds && deptIds.length > 0) {
+        whereClauses.push(`(t.assigned_to = $${idx} OR t.assigned_to IN (SELECT id FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
+        params.push(req.user.id, deptIds);
+        idx += 2;
+      } else {
+        whereClauses.push(`t.assigned_to = $${idx}`);
+        params.push(req.user.id);
+        idx++;
+      }
     } else {
       whereClauses.push(`t.assigned_to = $${idx}`);
       params.push(req.user.id);
@@ -80,9 +89,17 @@ exports.getDeals = async (req, res) => {
     }
 
     if (isTeamView) {
-      whereClauses.push(`d.assigned_to IN (SELECT id FROM users WHERE manager_id = $${idx})`);
-      params.push(req.user.id);
-      idx++;
+      // users has no manager_id column: team = own records + users in the manager's accessible departments
+      const deptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
+      if (deptIds && deptIds.length > 0) {
+        whereClauses.push(`(d.assigned_to = $${idx} OR d.assigned_to IN (SELECT id FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
+        params.push(req.user.id, deptIds);
+        idx += 2;
+      } else {
+        whereClauses.push(`d.assigned_to = $${idx}`);
+        params.push(req.user.id);
+        idx++;
+      }
     } else {
       whereClauses.push(`d.assigned_to = $${idx}`);
       params.push(req.user.id);
@@ -135,9 +152,17 @@ exports.getCustomers = async (req, res) => {
     }
 
     if (isTeamView) {
-      whereClauses.push(`c.assigned_to IN (SELECT id FROM users WHERE manager_id = $${idx})`);
-      params.push(req.user.id);
-      idx++;
+      // users has no manager_id column: team = own records + users in the manager's accessible departments
+      const deptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
+      if (deptIds && deptIds.length > 0) {
+        whereClauses.push(`(c.assigned_to = $${idx} OR c.assigned_to IN (SELECT id FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
+        params.push(req.user.id, deptIds);
+        idx += 2;
+      } else {
+        whereClauses.push(`c.assigned_to = $${idx}`);
+        params.push(req.user.id);
+        idx++;
+      }
     } else {
       whereClauses.push(`c.assigned_to = $${idx}`);
       params.push(req.user.id);
@@ -189,9 +214,17 @@ exports.getUnits = async (req, res) => {
     }
 
     if (isTeamView) {
-      whereClauses.push(`u.assigned_to IN (SELECT id FROM users WHERE manager_id = $${idx})`);
-      params.push(req.user.id);
-      idx++;
+      // users has no manager_id column: team = own records + users in the manager's accessible departments
+      const deptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
+      if (deptIds && deptIds.length > 0) {
+        whereClauses.push(`(u.assigned_to = $${idx} OR u.assigned_to IN (SELECT id FROM users WHERE department_id = ANY($${idx + 1}::int[]) AND tenant_id::text = $1::text))`);
+        params.push(req.user.id, deptIds);
+        idx += 2;
+      } else {
+        whereClauses.push(`u.assigned_to = $${idx}`);
+        params.push(req.user.id);
+        idx++;
+      }
     } else {
       whereClauses.push(`u.assigned_to = $${idx}`);
       params.push(req.user.id);
