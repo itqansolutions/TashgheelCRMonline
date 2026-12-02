@@ -26,6 +26,7 @@ import Files from './pages/Files';
 import Reports from './pages/Reports';
 import Employees from './pages/Employees';
 import Logs from './pages/Logs';
+import AIAssistant from './pages/AIAssistant';
 import Settings from './pages/Settings';
 import CompanySettings from './pages/Settings/CompanySettings';
 import SuperAdmin from './pages/SuperAdmin';
@@ -429,6 +430,14 @@ function App() {
                     element={
                       <ProtectedRoute allowedRoles={['admin']}>
                         <Logs />
+                      </ProtectedRoute>
+                    } 
+                  />
+                  <Route 
+                    path="ai" 
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AIAssistant />
                       </ProtectedRoute>
                     } 
                   />

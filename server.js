@@ -172,6 +172,7 @@ app.use('/api/whatsapp', moduleGuard('marketing', 'crm'), require('./routes/what
 app.use('/api/billing', billingRoutes);
 app.use('/api/products', moduleGuard('inventory'), productRoutes);
 app.use('/api/tasks', moduleGuard('crm'), taskRoutes);
+app.use('/api/ai', require('./routes/aiRoutes')); // AI Assistant: tenant-admin only, enabled per-tenant from the HUD
 app.use('/api/deals', moduleGuard('crm'), dealRoutes);
 app.use('/api/quotations', moduleGuard('crm', 'sales'), quotationRoutes);
 // Module-Guarded Routes (require specific plan modules)

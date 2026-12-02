@@ -16,6 +16,7 @@ import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { safeArray, safeObject, safeNumber, safeString } from '../../utils/dataUtils';
 import TenantAccessManagementModal from './TenantAccessManagementModal';
+import TenantAiSettingsModal from './TenantAiSettingsModal';
 import TenantContractManagementModal from './TenantContractManagementModal';
 
 // Helper for relative time
@@ -94,6 +95,7 @@ const SecretPortalHUD = () => {
     // Modal / Drawer states
     const [selectedTenantDossier, setSelectedTenantDossier] = useState(null);
     const [tenantAccessModal, setTenantAccessModal] = useState(null); // tenant object for manual entitlements
+    const [tenantAiModal, setTenantAiModal] = useState(null); // tenant object for AI assistant settings
     const [tenantContractModal, setTenantContractModal] = useState(null); // tenant object for commercial contracts
     const [quickPlanModal, setQuickPlanModal] = useState(null); // tenant object
     const [targetPlanId, setTargetPlanId] = useState('');
@@ -995,6 +997,15 @@ const SecretPortalHUD = () => {
                                                             <Sliders size={13} />
                                                             Manage Access
                                                         </button>
+                                                        <button
+                                                            onClick={() => setTenantAiModal(t)}
+                                                            className="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5"
+                                                            title="Configure the per-tenant AI assistant (provider, encrypted API key, daily limit)"
+                                                            data-testid={`btn-ai-settings-${t.id}`}
+                                                        >
+                                                            <Sparkles size={13} />
+                                                            AI
+                                                        </button>
                                                         <button 
                                                             onClick={() => setSelectedTenantDossier(t)}
                                                             className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition-colors"
@@ -1722,6 +1733,14 @@ const SecretPortalHUD = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Per-tenant AI Assistant Settings */}
+            {tenantAiModal && (
+                <TenantAiSettingsModal
+                    tenant={tenantAiModal}
+                    onClose={() => setTenantAiModal(null)}
+                />
             )}
 
             {/* ITQAN HUD Manual Tenant Access & Entitlements Management Modal */}

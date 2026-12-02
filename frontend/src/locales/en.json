@@ -236,6 +236,7 @@
     "admin": "Admin",
     "files": "Files",
     "logs": "Audit Logs",
+    "aiAssistant": "AI Assistant",
     "settings": "Settings",
     "companySettings": "Company Settings",
     "billing": "Billing & Plans",

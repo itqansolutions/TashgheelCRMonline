@@ -8,7 +8,7 @@ import {
   Building, ShieldCheck, ArrowLeftRight, Scale,
   Share2, FileCheck, Send, MessageCircle,
   ShoppingCart, ArrowDownLeft, Calendar, Award, Key, Layers, Activity, UserCheck, Clock,
-  Bot, Globe, ExternalLink
+  Bot, Globe, ExternalLink, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -300,6 +300,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
   const rawAdminItems = [
     { name: 'Files',            labelKey: 'sidebar.files',           icon: <FileText size={18} />,          path: '/files' },
     { name: 'Logs',             labelKey: 'sidebar.logs',            icon: <History size={18} />,           path: '/logs', roleGuard: ['admin'] },
+    { name: 'AI Assistant',     labelKey: 'sidebar.aiAssistant',     icon: <Sparkles size={18} />,          path: '/ai', roleGuard: ['admin'] },
     { name: 'Settings',         labelKey: 'sidebar.settings',        icon: <AdminSettingsIcon size={18} />, path: '/settings', roleGuard: ['admin'] },
     { name: 'Company Settings', labelKey: 'sidebar.companySettings', icon: <Building2 size={18} />,         path: '/settings/company', roleGuard: ['admin'] },
     { name: 'Billing',          labelKey: 'sidebar.billing',         icon: <CreditCard size={18} />,        path: '/billing' }

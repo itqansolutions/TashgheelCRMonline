@@ -45,6 +45,11 @@ router.post('/upgrade-requests/:id/approve',               billing.approveUpgrad
 router.post('/upgrade-requests/:id/reject',                billing.rejectUpgradeRequest);
 router.post('/tenants/:tenant_id/instant-upgrade',         billing.adminInstantUpgrade);
 
+// AI Assistant Settings (per-tenant API key, provider, limits)
+const aiAdminCtrl = require('../controllers/adminAiController');
+router.get('/tenants/:tenant_id/ai-settings',  aiAdminCtrl.getSettings);
+router.put('/tenants/:tenant_id/ai-settings',  aiAdminCtrl.putSettings);
+
 // Registration Request Management (new request-first onboarding flow)
 const regReqCtrl = require('../controllers/registrationRequestsController');
 router.get('/registration-requests',             regReqCtrl.getAll);
