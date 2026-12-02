@@ -7,12 +7,12 @@
 const DEFAULT_MODELS = {
     anthropic: 'claude-sonnet-4-5',
     openai: 'gpt-4o-mini',
-    gemini: 'gemini-2.0-flash',
+    gemini: 'gemini-3.8-flash',
 };
 
 const TIMEOUT_MS = 45000;
 
-async function postJson(url, { headers = {}, body }) {
+async function postJsonOnce(url, { headers = {}, body }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let res;
@@ -34,9 +34,25 @@ async function postJson(url, { headers = {}, body }) {
     try { data = JSON.parse(text); } catch { /* keep raw */ }
     if (!res.ok) {
         const detail = (data && (data.error?.message || data.error?.type || data.message)) || text.slice(0, 200);
-        throw new Error(`AI provider error ${res.status}: ${detail}`);
+        const e = new Error(`AI provider error ${res.status}: ${detail}`);
+        e.status = res.status;
+        throw e;
     }
     return data;
+}
+
+// Retry transient provider failures (rate limit / overload) with short backoff.
+async function postJson(url, opts) {
+    const delays = [1500, 4000, 8000];
+    for (let i = 0; ; i++) {
+        try {
+            return await postJsonOnce(url, opts);
+        } catch (err) {
+            const transient = [429, 500, 502, 503, 504].includes(err.status);
+            if (!transient || i >= delays.length) throw err;
+            await new Promise(r => setTimeout(r, delays[i]));
+        }
+    }
 }
 
 /**
@@ -86,7 +102,7 @@ async function complete({ provider, model, apiKey, system, user }) {
                 body: {
                     systemInstruction: { parts: [{ text: system }] },
                     contents: [{ role: 'user', parts: [{ text: user }] }],
-                    generationConfig: { temperature: 0, maxOutputTokens: 2048 },
+                    generationConfig: { temperature: 0, maxOutputTokens: 4096 },
                 },
             }
         );
