@@ -25,6 +25,16 @@ async function getSettings(tenantId) {
     return res.rows[0] || null;
 }
 
+async function getTenantCurrency(tenantId) {
+    try {
+        const r = await db.query('SELECT currency FROM tenants WHERE id::text = $1::text', [tenantId]);
+        const c = (r.rows[0]?.currency || '').trim();
+        return c || 'EGP';
+    } catch {
+        return 'EGP';
+    }
+}
+
 async function usageToday(tenantId) {
     const res = await db.query(
         `SELECT count(*)::int AS c FROM ai_audit_log
@@ -151,6 +161,7 @@ exports.ask = async (req, res) => {
         }
 
         const apiKey = decrypt(settings.api_key_encrypted);
+        const currency = await getTenantCurrency(tenantId);
         const { text: schemaText, tables } = await getSchemaDescription(db, tenantId, getTemplateName(req));
         if (!schemaText) {
             return res.status(500).json({ status: 'error', message: 'Schema is not ready yet.' });
@@ -229,7 +240,7 @@ exports.ask = async (req, res) => {
                 provider: settings.provider,
                 model: settings.model,
                 apiKey,
-                system: lang === 'en' ? ANSWER_SYSTEM_EN : ANSWER_SYSTEM_AR,
+                system: (lang === 'en' ? ANSWER_SYSTEM_EN : ANSWER_SYSTEM_AR) + `\n- This company's currency is ${currency}. Every money amount is in ${currency}: always write amounts with ${currency} (never assume USD or a $ sign), and use ${currency} in chart titles.`,
                 user: `Question: ${question}\n` + sets.map((st, i) => `Result set ${i + 1} (${st.rows.length} rows):\n${JSON.stringify(trimRows(st.rows))}`).join('\n\n') + (sets.length > 1 ? '\n\nThe question had several asks; answer every one of them.' : ''),
             });
             const cleaned = answerText.replace(/```(?:json)?\s*([\s\S]*?)```/i, '$1').trim();
