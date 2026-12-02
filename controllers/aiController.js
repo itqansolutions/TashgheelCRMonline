@@ -28,7 +28,8 @@ async function getSettings(tenantId) {
 async function usageToday(tenantId) {
     const res = await db.query(
         `SELECT count(*)::int AS c FROM ai_audit_log
-          WHERE tenant_id = $1 AND created_at >= date_trunc('day', NOW())`,
+          WHERE tenant_id = $1 AND created_at >= date_trunc('day', NOW())
+            AND status IN ('ok', 'no_sql')`,
         [tenantId]
     );
     return res.rows[0].c;
@@ -73,6 +74,8 @@ Output ONLY a single SELECT statement (WITH ... SELECT is allowed). Rules:
 - Do NOT add any tenant filter yourself; tenant scoping is injected automatically.
 - Keep the result compact (use LIMIT 100 or less, aggregate when suitable).
 - Use ISO dates. today means CURRENT_DATE.
+- If the question contains several separate asks (for example "top 5 employees AND total value of open deals"), output one SELECT per ask (max 3), separated by a line containing only: -----
+  Each SELECT must be fully self-contained and return a small result. Never try to merge unrelated asks into one query.
 - If the question cannot be answered from these tables, output exactly: NO_SQL
 
 Available tables (with Arabic description):
@@ -153,16 +156,35 @@ exports.ask = async (req, res) => {
             return res.status(500).json({ status: 'error', message: 'Schema is not ready yet.' });
         }
 
-        // Step 1: generate SQL from schema only (no data leaves for the model here).
+        // Steps 1-3: generate SQL (one or more queries), guard, execute.
+        // On a guard rejection or DB error, feed the error back to the model once.
+        const llmOpts = { provider: settings.provider, model: settings.model, apiKey };
+        const splitQueries = (text) => String(text || '')
+            .replace(/```(?:sql)?/gi, '')
+            .split(/^\s*-{3,}\s*$/m)
+            .map(q => q.trim().replace(/;+\s*$/, '').trim())
+            .filter(Boolean)
+            .slice(0, 3);
+
+        const tryRun = async (sqlTextAll) => {
+            const queries = splitQueries(sqlTextAll);
+            if (queries.length === 0) return { ok: false, error: 'empty SQL' };
+            const sets = [];
+            for (const q of queries) {
+                const checked = validateAndScope(q, tables, tenantId);
+                if (!checked.ok) return { ok: false, error: `Rejected by safety check: ${checked.reason}`, rejected: true };
+                try {
+                    sets.push({ sql: q, rows: await runReadOnly(checked.sql) });
+                } catch (err) {
+                    return { ok: false, error: `Database error: ${err.message}` };
+                }
+            }
+            return { ok: true, sets };
+        };
+
         let sqlText;
         try {
-            sqlText = await llm.complete({
-                provider: settings.provider,
-                model: settings.model,
-                apiKey,
-                system: SQL_SYSTEM + schemaText,
-                user: question,
-            });
+            sqlText = await llm.complete({ ...llmOpts, system: SQL_SYSTEM + schemaText, user: question });
         } catch (err) {
             await audit(tenantId, userId, question, { status: 'llm_error', error: err.message, durationMs: Date.now() - startedAt });
             return res.status(502).json({ status: 'error', message: 'AI provider request failed. Check the API key/model in the HUD.' });
@@ -174,23 +196,31 @@ exports.ask = async (req, res) => {
             return res.json({ status: 'success', answer: noData, chart: null, rows: [], sql: null });
         }
 
-        // Step 2: guard + tenant-scope rewrite.
-        const checked = validateAndScope(sqlText, tables, tenantId);
-        if (!checked.ok) {
-            await audit(tenantId, userId, question, { status: 'rejected', sql: sqlText, error: checked.reason, durationMs: Date.now() - startedAt });
-            const rejected = lang === 'en' ? 'The generated query did not pass the safety checks, try rephrasing the question.' : 'الاستعلام اللي اتولد معدّاش فحص الأمان، جرّب تعيد صياغة السؤال.';
-            return res.json({ status: 'success', answer: rejected, chart: null, rows: [], sql: null });
+        let run = await tryRun(sqlText);
+        if (!run.ok) {
+            // One retry with the error fed back.
+            try {
+                sqlText = await llm.complete({
+                    ...llmOpts,
+                    system: SQL_SYSTEM + schemaText,
+                    user: `${question}\n\nYour previous attempt failed.\nPrevious SQL:\n${sqlText}\n\nError: ${run.error}\n\nWrite corrected SQL following all the rules. If several asks, use separate SELECTs split by a line of -----.`,
+                });
+                if (/NO_SQL/i.test(sqlText) && !/select/i.test(sqlText)) {
+                    run = { ok: false, error: 'model returned NO_SQL on retry' };
+                } else {
+                    run = await tryRun(sqlText);
+                }
+            } catch (err) {
+                run = { ok: false, error: `retry LLM error: ${err.message}` };
+            }
         }
-
-        // Step 3: execute read-only.
-        let rows;
-        try {
-            rows = await runReadOnly(checked.sql);
-        } catch (err) {
-            await audit(tenantId, userId, question, { status: 'db_error', sql: sqlText, error: err.message, durationMs: Date.now() - startedAt });
-            const dbErr = lang === 'en' ? 'The query failed on the database. Try a simpler question or rephrase it.' : 'الاستعلام فشل على قاعدة البيانات. جرّب تبسّط السؤال أو تعيد صياغته.';
-            return res.json({ status: 'success', answer: dbErr, chart: null, rows: [], sql: null });
+        if (!run.ok) {
+            await audit(tenantId, userId, question, { status: run.rejected ? 'rejected' : 'db_error', sql: sqlText, error: run.error, durationMs: Date.now() - startedAt });
+            const failMsg = lang === 'en' ? 'I could not build a working query for that, even after a retry. Try rephrasing the question.' : 'معرفتش أبني استعلام شغال للسؤال ده حتى بعد محاولة تانية. جرّب تعيد صياغته.';
+            return res.json({ status: 'success', answer: failMsg, chart: null, rows: [], tables: [], sql: null });
         }
+        const sets = run.sets;
+        const rows = sets[0].rows;
 
         // Step 4: answer from the rows.
         let parsed = { answer: '', chart: null };
@@ -200,7 +230,7 @@ exports.ask = async (req, res) => {
                 model: settings.model,
                 apiKey,
                 system: lang === 'en' ? ANSWER_SYSTEM_EN : ANSWER_SYSTEM_AR,
-                user: `Question: ${question}\nRows (${rows.length}):\n${JSON.stringify(trimRows(rows))}`,
+                user: `Question: ${question}\n` + sets.map((st, i) => `Result set ${i + 1} (${st.rows.length} rows):\n${JSON.stringify(trimRows(st.rows))}`).join('\n\n') + (sets.length > 1 ? '\n\nThe question had several asks; answer every one of them.' : ''),
             });
             const cleaned = answerText.replace(/```(?:json)?\s*([\s\S]*?)```/i, '$1').trim();
             const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
@@ -210,7 +240,7 @@ exports.ask = async (req, res) => {
             parsed = { answer: lang === 'en' ? `Found ${rows.length} result(s) but could not summarize them. Try again.` : `لقيت ${rows.length} نتيجة، بس مقدرتش ألخصها. جرّب تاني.`, chart: null };
         }
 
-        await audit(tenantId, userId, question, { status: 'ok', sql: sqlText, rowCount: rows.length, durationMs: Date.now() - startedAt });
+        await audit(tenantId, userId, question, { status: 'ok', sql: sqlText, rowCount: sets.reduce((n, st) => n + st.rows.length, 0), durationMs: Date.now() - startedAt });
 
         const chart = parsed.chart && Array.isArray(parsed.chart.labels) && Array.isArray(parsed.chart.values)
             && parsed.chart.labels.length > 0 && parsed.chart.labels.length === parsed.chart.values.length
@@ -221,6 +251,7 @@ exports.ask = async (req, res) => {
             answer: String(parsed.answer || ''),
             chart,
             rows: trimRows(rows).slice(0, 8),
+            tables: sets.map(st => trimRows(st.rows).slice(0, 8)),
             sql: sqlText,
         });
     } catch (err) {

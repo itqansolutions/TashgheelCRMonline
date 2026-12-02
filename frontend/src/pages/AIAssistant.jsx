@@ -133,6 +133,7 @@ const AIAssistant = () => {
                 text: res.data.answer,
                 chart: res.data.chart,
                 rows: res.data.rows,
+                tables: res.data.tables,
             }]);
             setStatus(prev => prev ? { ...prev, used_today: prev.used_today + 1, remaining: Math.max(0, prev.remaining - 1) } : prev);
         } catch (err) {
@@ -213,7 +214,7 @@ const AIAssistant = () => {
                             {m.isError && <AlertCircle size={14} className="inline ms-1 -mt-0.5" />}
                             <span className="whitespace-pre-wrap">{m.text}</span>
                             <ChartView chart={m.chart} />
-                            <RowsPreview rows={m.rows} />
+                            {(m.tables && m.tables.length > 0 ? m.tables : [m.rows]).map((tb, ti) => <RowsPreview key={ti} rows={tb} />)}
                         </div>
                     </div>
                 ))}
