@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 const PROVIDERS = [
     { value: 'anthropic', label: 'Claude (Anthropic)', defaultModel: 'claude-sonnet-4-5' },
     { value: 'openai', label: 'GPT (OpenAI)', defaultModel: 'gpt-4o-mini' },
-    { value: 'gemini', label: 'Gemini (Google)', defaultModel: 'gemini-2.0-flash' },
+    { value: 'gemini', label: 'Gemini (Google)', defaultModel: 'gemini-3.8-flash' },
 ];
 
 const TenantAiSettingsModal = ({ tenant, onClose }) => {
