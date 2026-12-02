@@ -78,7 +78,14 @@ Output ONLY a single SELECT statement (WITH ... SELECT is allowed). Rules:
 Available tables (with Arabic description):
 `;
 
-const ANSWER_SYSTEM = `You are a helpful CRM data assistant. Answer in Egyptian Arabic, concise and direct.
+const ANSWER_SYSTEM_AR = `You are a helpful CRM data assistant. Answer in Egyptian Arabic, concise and direct.
+You will receive the user's question and the SQL result rows as JSON.
+Respond with JSON only, no markdown fences:
+{"answer": string, "chart": {"type": "bar"|"line"|"pie", "title": string, "labels": string[], "values": number[]} | null}
+- Add a chart only when it genuinely helps (comparisons, distributions, trends).
+- Format money with thousands separators. If the result is empty, say there is no matching data.`;
+
+const ANSWER_SYSTEM_EN = `You are a helpful CRM data assistant. Answer in English, concise and direct.
 You will receive the user's question and the SQL result rows as JSON.
 Respond with JSON only, no markdown fences:
 {"answer": string, "chart": {"type": "bar"|"line"|"pie", "title": string, "labels": string[], "values": number[]} | null}
@@ -126,6 +133,7 @@ exports.ask = async (req, res) => {
 
     const tenantId = req.tenant_id;
     const userId = req.user.id;
+    const lang = req.body?.language === 'en' ? 'en' : 'ar';
 
     try {
         const settings = await getSettings(tenantId);
@@ -162,14 +170,16 @@ exports.ask = async (req, res) => {
 
         if (/NO_SQL/i.test(sqlText) && !/select/i.test(sqlText)) {
             await audit(tenantId, userId, question, { status: 'no_sql', durationMs: Date.now() - startedAt });
-            return res.json({ status: 'success', answer: 'مقدرش أجاوب على السؤال ده من البيانات المتاحة في النظام.', chart: null, rows: [], sql: null });
+            const noData = lang === 'en' ? 'I cannot answer that from the data available in the system.' : 'مقدرش أجاوب على السؤال ده من البيانات المتاحة في النظام.';
+            return res.json({ status: 'success', answer: noData, chart: null, rows: [], sql: null });
         }
 
         // Step 2: guard + tenant-scope rewrite.
         const checked = validateAndScope(sqlText, tables, tenantId);
         if (!checked.ok) {
             await audit(tenantId, userId, question, { status: 'rejected', sql: sqlText, error: checked.reason, durationMs: Date.now() - startedAt });
-            return res.json({ status: 'success', answer: 'الاستعلام اللي اتولد معدّاش فحص الأمان، جرّب تعيد صياغة السؤال.', chart: null, rows: [], sql: null });
+            const rejected = lang === 'en' ? 'The generated query did not pass the safety checks, try rephrasing the question.' : 'الاستعلام اللي اتولد معدّاش فحص الأمان، جرّب تعيد صياغة السؤال.';
+            return res.json({ status: 'success', answer: rejected, chart: null, rows: [], sql: null });
         }
 
         // Step 3: execute read-only.
@@ -178,7 +188,8 @@ exports.ask = async (req, res) => {
             rows = await runReadOnly(checked.sql);
         } catch (err) {
             await audit(tenantId, userId, question, { status: 'db_error', sql: sqlText, error: err.message, durationMs: Date.now() - startedAt });
-            return res.json({ status: 'success', answer: 'الاستعلام فشل على قاعدة البيانات. جرّب تبسّط السؤال أو تعيد صياغته.', chart: null, rows: [], sql: null });
+            const dbErr = lang === 'en' ? 'The query failed on the database. Try a simpler question or rephrase it.' : 'الاستعلام فشل على قاعدة البيانات. جرّب تبسّط السؤال أو تعيد صياغته.';
+            return res.json({ status: 'success', answer: dbErr, chart: null, rows: [], sql: null });
         }
 
         // Step 4: answer from the rows.
@@ -188,7 +199,7 @@ exports.ask = async (req, res) => {
                 provider: settings.provider,
                 model: settings.model,
                 apiKey,
-                system: ANSWER_SYSTEM,
+                system: lang === 'en' ? ANSWER_SYSTEM_EN : ANSWER_SYSTEM_AR,
                 user: `Question: ${question}\nRows (${rows.length}):\n${JSON.stringify(trimRows(rows))}`,
             });
             const cleaned = answerText.replace(/```(?:json)?\s*([\s\S]*?)```/i, '$1').trim();
@@ -196,7 +207,7 @@ exports.ask = async (req, res) => {
             parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : { answer: cleaned, chart: null };
         } catch (err) {
             // Answer step failed; still return the data in plain form.
-            parsed = { answer: `لقيت ${rows.length} نتيجة، بس مقدرتش ألخصها. جرّب تاني.`, chart: null };
+            parsed = { answer: lang === 'en' ? `Found ${rows.length} result(s) but could not summarize them. Try again.` : `لقيت ${rows.length} نتيجة، بس مقدرتش ألخصها. جرّب تاني.`, chart: null };
         }
 
         await audit(tenantId, userId, question, { status: 'ok', sql: sqlText, rowCount: rows.length, durationMs: Date.now() - startedAt });
