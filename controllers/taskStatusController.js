@@ -11,6 +11,33 @@ exports.getStatuses = async (req, res) => {
       'SELECT * FROM task_statuses WHERE tenant_id::text = $1::text ORDER BY order_index ASC, id ASC',
       [tenant_id]
     );
+    if (result.rows.length === 0) {
+      // A tenant with no statuses has no kanban columns at all: give it the standard three (copied from the template tenant).
+      const client = await db.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`task_statuses:seed:${tenant_id}`]);
+        const again = await client.query('SELECT 1 FROM task_statuses WHERE tenant_id::text = $1::text LIMIT 1', [tenant_id]);
+        if (again.rows.length === 0) {
+          await client.query(
+            `INSERT INTO task_statuses (name, can_make_deal, is_final, order_index, color, tenant_id) VALUES
+             ('To Do', false, false, 0, '#64748b', $1), ('In Progress', false, false, 1, '#f59e0b', $1), ('Done', true, true, 2, '#10b981', $1)`,
+            [tenant_id]
+          );
+        }
+        await client.query('COMMIT');
+      } catch (seedErr) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.warn('[TaskStatuses] default seed skipped:', seedErr.message);
+      } finally {
+        client.release();
+      }
+      const seeded = await db.query(
+        'SELECT * FROM task_statuses WHERE tenant_id::text = $1::text ORDER BY order_index ASC, id ASC',
+        [tenant_id]
+      );
+      return res.json({ status: 'success', data: seeded.rows });
+    }
     res.json({ status: 'success', data: result.rows });
   } catch (err) {
     // Graceful degradation: table may not exist yet (migration pending)

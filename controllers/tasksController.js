@@ -54,6 +54,42 @@ const withLinks = async (rows, tenantId) => {
   return rows;
 };
 
+
+// ---- Visibility / permission helpers ----
+// Tasks of "my people": sales-team members of teams I manage or lead (department scope is handled separately).
+const TEAM_SCOPE_SQL = (userParam) => `t.assigned_to IN (
+  SELECT m.user_id FROM sales_team_members m
+  JOIN sales_teams st ON st.id = m.team_id AND st.tenant_id::text = m.tenant_id::text
+  WHERE m.tenant_id::text = $1::text AND (st.manager_id = ${userParam} OR st.leader_id = ${userParam}))`;
+
+// Owner of a task = the person in charge (assigned_to); an unassigned task is owned by its creator.
+const taskOwnerId = (t) => (t.assigned_to != null && t.assigned_to !== '' ? t.assigned_to : t.created_by);
+// Edit: the task owner only (admin keeps full control). Delete: the creator only (admin keeps full control). View: everyone who can see it.
+const canEditTask = (t, user) => user.role === 'admin' || String(taskOwnerId(t)) === String(user.id);
+const canDeleteTask = (t, user) => user.role === 'admin' || String(t.created_by) === String(user.id);
+
+// Tasks saved without a status used to be invisible on the kanban (no column matched). Show them in the tenant's first status.
+const applyDefaultStatus = async (rows, tenantId) => {
+  if (!rows.some((r) => r.status_id == null)) return rows;
+  try {
+    const first = await db.query(
+      `SELECT id, name, color, can_make_deal FROM task_statuses WHERE tenant_id::text = $1::text ORDER BY order_index ASC, id ASC LIMIT 1`,
+      [String(tenantId)]
+    );
+    const f = first.rows[0];
+    if (f) {
+      rows.forEach((r) => {
+        if (r.status_id == null) { r.status_id = f.id; r.status_name = f.name; r.status_color = f.color; r.can_make_deal = f.can_make_deal; }
+      });
+    }
+  } catch (e) { /* statuses table missing: leave as is */ }
+  return rows;
+};
+const withPermissions = (rows, user) => {
+  rows.forEach((r) => { r.can_edit = canEditTask(r, user); r.can_delete = canDeleteTask(r, user); });
+  return rows;
+};
+
 // @desc    Get all tasks
 // @route   GET /api/tasks
 // @access  Private
@@ -125,6 +161,7 @@ exports.getTasks = async (req, res) => {
              OR t.director_id = $3 
              OR t.created_by = $3
              ${deptFilter}
+             OR ${TEAM_SCOPE_SQL('$3')}
              OR EXISTS (SELECT 1 FROM task_followers tf WHERE tf.task_id = t.id AND tf.user_id = $3))
       `;
       query += managerFilter;
@@ -134,6 +171,8 @@ exports.getTasks = async (req, res) => {
       const employeeFilter = ` 
         AND (t.assigned_to = $3 
              OR t.director_id = $3 
+             OR t.created_by = $3
+             OR ${TEAM_SCOPE_SQL('$3')}
              OR EXISTS (SELECT 1 FROM task_followers tf WHERE tf.task_id = t.id AND tf.user_id = $3))
       `;
       query += employeeFilter;
@@ -156,7 +195,7 @@ exports.getTasks = async (req, res) => {
       }
     }
 
-    res.json({ status: 'success', data: await withLinks(result.rows, tenant_id) });
+    res.json({ status: 'success', data: withPermissions(await applyDefaultStatus(await withLinks(result.rows, tenant_id), tenant_id), req.user) });
   } catch (err) {
     console.error('getTasks Error:', err.message);
     res.status(500).json({ status: 'error', message: 'Server error retrieving tasks' });
@@ -196,7 +235,7 @@ exports.getTaskById = async (req, res) => {
       return res.status(404).json({ status: 'error', message: 'Task not found or unauthorized' });
     }
 
-    res.json({ status: 'success', data: (await withLinks([result.rows[0]], tenant_id))[0] });
+    res.json({ status: 'success', data: withPermissions(await applyDefaultStatus(await withLinks([result.rows[0]], tenant_id), tenant_id), req.user)[0] });
   } catch (err) {
     console.error('getTaskById Error:', err.message);
     res.status(500).json({ status: 'error', message: 'Server error' });
@@ -223,9 +262,14 @@ exports.createTask = async (req, res) => {
       }
     }
     
+    let effectiveStatusId = status_id || null;
+    if (!effectiveStatusId) {
+      const fs = await client.query(`SELECT id FROM task_statuses WHERE tenant_id::text = $1::text ORDER BY order_index ASC, id ASC LIMIT 1`, [String(tenant_id)]).catch(() => ({ rows: [] }));
+      effectiveStatusId = fs.rows[0] ? fs.rows[0].id : null;
+    }
     const result = await client.query(
       'INSERT INTO tasks (title, description, priority, status, status_id, assigned_to, director_id, created_by, parent_type, parent_id, due_date, tenant_id, branch_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *',
-      [title, description, priority || 'medium', status || 'todo', status_id || null, assigned_to || null, director_id || null, req.user.id, null, null, due_date || null, tenant_id, branch_id]
+      [title, description, priority || 'medium', status || 'todo', effectiveStatusId, assigned_to || null, director_id || null, req.user.id, null, null, due_date || null, tenant_id, branch_id]
     );
 
     const taskId = result.rows[0].id;
@@ -336,36 +380,12 @@ exports.updateTask = async (req, res) => {
     const userId = req.user.id;
     const userRole = req.user.role;
 
-    // RBAC Authorization Check for Update
-    let canUpdate = false;
-    if (userRole === 'admin') {
-      canUpdate = true;
-    } else if (
-      String(taskRow.created_by) === String(userId) ||
-      String(taskRow.assigned_to) === String(userId) ||
-      String(taskRow.director_id) === String(userId)
-    ) {
-      canUpdate = true;
-    } else if (userRole === 'manager' || userRole === 'supervisor') {
-      if (taskRow.assigned_to) {
-        const accessibleDeptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
-        const params = [taskRow.assigned_to, String(tenant_id), userId];
-        let deptSql = '';
-        if (accessibleDeptIds && accessibleDeptIds.length > 0) {
-          params.push(accessibleDeptIds);
-          deptSql = 'OR department_id = ANY($4::int[])';
-        }
-        const subCheck = await client.query(
-          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL ${deptSql})`,
-          params
-        );
-        if (subCheck.rows.length > 0) canUpdate = true;
-      }
-    }
+    // RBAC: only the task owner (person in charge; creator if unassigned) or an admin can edit.
+    const canUpdate = canEditTask(taskRow, req.user);
 
     if (!canUpdate) {
       await client.query('ROLLBACK');
-      return res.status(403).json({ status: 'error', message: 'Unauthorized: You do not have permission to update this task' });
+      return res.status(403).json({ status: 'error', message: 'Unauthorized: only the task owner can edit this task' });
     }
 
     // PUT is also used by the status picker with only status_id. Only write
@@ -502,33 +522,11 @@ exports.deleteTask = async (req, res) => {
     const userId = req.user.id;
     const userRole = req.user.role;
 
-    // RBAC Authorization Check for Delete: Only creator, manager of assignee, or admin can delete
-    let canDelete = false;
-    if (userRole === 'admin') {
-      canDelete = true;
-    } else if (String(taskRow.created_by) === String(userId)) {
-      canDelete = true;
-    } else if (userRole === 'manager' || userRole === 'supervisor') {
-      if (String(taskRow.director_id) === String(userId)) {
-        canDelete = true;
-      } else if (taskRow.assigned_to) {
-        const accessibleDeptIds = await accessScopeService.getAccessibleDepartmentIds(req.user);
-        const params = [taskRow.assigned_to, String(tenant_id), userId];
-        let deptSql = '';
-        if (accessibleDeptIds && accessibleDeptIds.length > 0) {
-          params.push(accessibleDeptIds);
-          deptSql = 'OR department_id = ANY($4::int[])';
-        }
-        const subCheck = await db.query(
-          `SELECT 1 FROM users WHERE id = $1 AND tenant_id::text = $2::text AND ($3::text IS NULL ${deptSql})`,
-          params
-        );
-        if (subCheck.rows.length > 0) canDelete = true;
-      }
-    }
+    // RBAC: only the task creator (or an admin) can delete.
+    const canDelete = canDeleteTask(taskRow, req.user);
 
     if (!canDelete) {
-      return res.status(403).json({ status: 'error', message: 'Unauthorized: Only the task creator or a manager can delete this task' });
+      return res.status(403).json({ status: 'error', message: 'Unauthorized: only the task creator can delete this task' });
     }
 
     const result = await db.query('DELETE FROM tasks WHERE id = $1 AND tenant_id::text = $2::text AND branch_id::text = $3::text RETURNING *', [req.params.id, tenant_id, branch_id]);
@@ -538,3 +536,5 @@ exports.deleteTask = async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Server error deleting task' });
   }
 };
+
+exports._perm = { canEditTask, canDeleteTask, taskOwnerId, applyDefaultStatus };

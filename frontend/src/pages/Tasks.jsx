@@ -9,7 +9,7 @@ import {
   Plus, CheckSquare, Calendar, Flag, User, Clock, 
   AlertTriangle, CheckCircle2, Circle, PlayCircle,
   ChevronDown, ChevronUp, Filter, LayoutGrid, List,
-  Building, Briefcase, Tag, Trash2, Edit3, X, Users, Paperclip, FileText
+  Building, Briefcase, Tag, Trash2, Edit3, X, Users, Paperclip, FileText, Eye
 } from 'lucide-react';
 import Modal from '../components/Common/Modal';
 import ActivityTimeline from '../components/Common/ActivityTimeline';
@@ -32,7 +32,7 @@ const getDueDateStatus = (due_date, t) => {
   return { label: t('tasks.dueDays', { days: diffDays }), color: '#64748b', bg: '#f1f5f9' };
 };
 
-const TaskCard = ({ task, onEdit, onDelete, onStatusChange, taskStatuses, onCreateDeal, getParentLabel }) => {
+const TaskCard = ({ task, onView, onEdit, onDelete, onStatusChange, taskStatuses, onCreateDeal, getParentLabel }) => {
   const { t } = useLanguage();
   const priority = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
   const status = taskStatuses.find(s => s.id === task.status_id) || { name: 'Todo', color: '#64748b' };
@@ -63,17 +63,24 @@ const TaskCard = ({ task, onEdit, onDelete, onStatusChange, taskStatuses, onCrea
               <Briefcase size={13} style={{ marginRight: '4px' }}/> {t('tasks.btnDeal')}
             </button>
           )}
-          <button onClick={(e) => { e.stopPropagation(); onEdit(task); }} 
+          <button onClick={(e) => { e.stopPropagation(); onView(task); }} title="View"
             style={{ padding: '4px', background: 'transparent', color: '#94a3b8', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-            <Edit3 size={13}/>
+            <Eye size={13}/>
           </button>
-          <button onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
-            style={{ padding: '4px', background: 'transparent', color: '#94a3b8', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-            <Trash2 size={13}/>
-          </button>
+          {task.can_edit && (
+            <button onClick={(e) => { e.stopPropagation(); onEdit(task); }} 
+              style={{ padding: '4px', background: 'transparent', color: '#94a3b8', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+              <Edit3 size={13}/>
+            </button>
+          )}
+          {task.can_delete && (
+            <button onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
+              style={{ padding: '4px', background: 'transparent', color: '#94a3b8', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+              <Trash2 size={13}/>
+            </button>
+          )}
         </div>
       </div>
-
       {task.description && (
         <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 10px', lineHeight: 1.5, 
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -108,7 +115,8 @@ const TaskCard = ({ task, onEdit, onDelete, onStatusChange, taskStatuses, onCrea
             value={task.status_id || ''}
             onChange={(e) => { e.stopPropagation(); onStatusChange(task.id, parseInt(e.target.value)); }}
             onClick={(e) => e.stopPropagation()}
-            style={{ fontSize: '10px', fontWeight: 800, color: 'white', background: status.color, border: 'none', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer' }}
+            disabled={!task.can_edit}
+            style={{ opacity: task.can_edit ? 1 : 0.7, fontSize: '10px', fontWeight: 800, color: 'white', background: status.color, border: 'none', borderRadius: '6px', padding: '3px 6px', cursor: task.can_edit ? 'pointer' : 'not-allowed' }}
           >
             <option value="" disabled>{t('tasks.optSelectStatus')}</option>
             {taskStatuses.map(ts => (
@@ -146,6 +154,7 @@ const Tasks = () => {
   const [existingFiles, setExistingFiles] = useState([]);
   const [linkPick, setLinkPick] = useState({ type: '', id: '' });
   const [saving, setSaving] = useState(false);
+  const [viewingTask, setViewingTask] = useState(null);
 
   const fetchTasks = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -413,7 +422,7 @@ const Tasks = () => {
         /* KANBAN VIEW */
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', overflowX: 'auto', paddingBottom: '16px' }}>
           {taskStatuses.map(statusCfg => {
-            const colTasks = filteredTasks.filter(tTask => tTask.status_id === statusCfg.id);
+            const colTasks = filteredTasks.filter(tTask => (taskStatuses.some(x => x.id === tTask.status_id) ? tTask.status_id === statusCfg.id : statusCfg.id === taskStatuses[0]?.id));
             return (
               <div key={statusCfg.id} className="kanban-col">
                 <div className="kanban-col-header">
@@ -432,7 +441,7 @@ const Tasks = () => {
                   </div>
                 ) : (
                   colTasks.map(task => (
-                    <TaskCard key={task.id} task={task} taskStatuses={taskStatuses} onEdit={handleOpenModal} onDelete={handleDelete} onStatusChange={handleStatusChange} onCreateDeal={handleCreateDealFromTask} getParentLabel={getParentLabel}/>
+                    <TaskCard key={task.id} task={task} taskStatuses={taskStatuses} onView={setViewingTask} onEdit={handleOpenModal} onDelete={handleDelete} onStatusChange={handleStatusChange} onCreateDeal={handleCreateDealFromTask} getParentLabel={getParentLabel}/>
                   ))
                 )}
               </div>
@@ -499,8 +508,9 @@ const Tasks = () => {
                         {task.can_make_deal && (
                           <button onClick={() => handleCreateDealFromTask(task)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1e40af', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{t('tasks.btnDeal')}</button>
                         )}
-                        <button onClick={() => handleOpenModal(task)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', background: 'white', color: '#475569', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{t('tasks.btnEdit')}</button>
-                        <button onClick={() => handleDelete(task.id)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{t('tasks.btnDelete')}</button>
+                        <button onClick={() => setViewingTask(task)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', background: 'white', color: '#475569', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{isRTL ? 'عرض' : 'View'}</button>
+                        {task.can_edit && <button onClick={() => handleOpenModal(task)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', background: 'white', color: '#475569', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{t('tasks.btnEdit')}</button>}
+                        {task.can_delete && <button onClick={() => handleDelete(task.id)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{t('tasks.btnDelete')}</button>}
                       </div>
                     </td>
                   </tr>
@@ -510,6 +520,29 @@ const Tasks = () => {
           </table></div>
         </div>
       )}
+
+      {/* View Task Modal (read-only, available to everyone who can see the task) */}
+      <Modal variant="form"
+        isOpen={!!viewingTask}
+        onClose={() => setViewingTask(null)}
+        title={viewingTask ? viewingTask.title : ''}
+        footer={<button onClick={() => setViewingTask(null)} style={{ padding: '10px 20px', borderRadius: '10px', border: '1px solid #e2e8f0', background: 'white', color: '#64748b', fontWeight: 700, cursor: 'pointer' }}>{t('common.cancel')}</button>}
+      >
+        {viewingTask && (
+          <div dir={isRTL ? 'rtl' : 'ltr'} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '13px', color: '#334155' }}>
+            <div><b>{t('tasks.lblAssignee')}:</b> {viewingTask.in_charge_name || '—'}</div>
+            <div><b>{isRTL ? 'أنشأها' : 'Created by'}:</b> {viewingTask.creator_name || '—'}</div>
+            <div><b>{t('tasks.lblPriority')}:</b> {viewingTask.priority}</div>
+            <div><b>{isRTL ? 'الحالة' : 'Status'}:</b> {viewingTask.status_name || '—'}</div>
+            <div><b>{t('tasks.lblDueDate')}:</b> {viewingTask.due_date ? String(viewingTask.due_date).slice(0, 10) : '—'}</div>
+            <div><b>{isRTL ? 'المدير' : 'Director'}:</b> {viewingTask.director_name || '—'}</div>
+            <div style={{ gridColumn: 'span 2', whiteSpace: 'pre-wrap' }}>{viewingTask.description || '—'}</div>
+            {(viewingTask.links || []).length > 0 && (
+              <div style={{ gridColumn: 'span 2' }}>{(viewingTask.links || []).map(l => getParentLabel(l.type, l.id)).join(' • ')}</div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       {/* Add/Edit Task Modal */}
       <Modal variant="form"
