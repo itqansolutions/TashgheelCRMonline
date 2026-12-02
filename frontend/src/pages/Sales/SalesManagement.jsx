@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -1231,8 +1232,8 @@ const SalesManagement = () => {
         )}
 
         {/* SALESMAN 360° DRAWER / MODAL */}
-        {selectedSalesman && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex justify-end">
+        {selectedSalesman && createPortal(
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex justify-end" style={{ zIndex: 10000 }}>
             <div className={`bg-white w-full max-w-xl h-full shadow-2xl p-6 overflow-y-auto space-y-6 ${isRTL ? 'text-right' : 'text-left'}`}>
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <div>
@@ -1284,7 +1285,10 @@ const SalesManagement = () => {
                                 {deal.title}
                                 <span className="text-[10px] text-slate-400 font-normal">#{deal.id}</span>
                               </span>
-                              <span className="text-indigo-600 font-extrabold">{formatCurrency(deal.value)}</span>
+                              <span className="flex items-center gap-2">
+                                <span className="text-indigo-600 font-extrabold">{formatCurrency(deal.value)}</span>
+                                <button type="button" title={isRTL ? 'عرض' : 'View'} onClick={(e) => { e.stopPropagation(); navigate(`/deals?deal_id=${deal.id}`); }} className="p-1.5 bg-white border border-slate-200 hover:border-indigo-300 text-slate-500 hover:text-indigo-600 rounded-lg"><Eye size={13} /></button>
+                              </span>
                             </div>
 
                             {/* Stage & Duration Row */}
@@ -1368,7 +1372,10 @@ const SalesManagement = () => {
                       {(salesman360?.tasks || []).map(task => (
                         <div key={task.id} className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                           <span className="font-semibold text-slate-700">{task.title}</span>
-                          <span className="text-[11px] text-slate-400">{task.due_date ? new Date(task.due_date).toLocaleDateString() : '-'}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400">{task.due_date ? new Date(task.due_date).toLocaleDateString() : '-'}</span>
+                            <button type="button" title={isRTL ? 'عرض' : 'View'} onClick={() => navigate(`/tasks?task_id=${task.id}`)} className="p-1.5 bg-white border border-slate-200 hover:border-indigo-300 text-slate-500 hover:text-indigo-600 rounded-lg"><Eye size={13} /></button>
+                          </span>
                         </div>
                       ))}
                       {(salesman360?.tasks || []).length === 0 && (
@@ -1384,7 +1391,16 @@ const SalesManagement = () => {
                       {(salesman360?.recent_activities || []).map(act => (
                         <div key={act.id} className="p-2.5 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                           <span className="font-semibold text-slate-700">{act.description}</span>
-                          <span className="text-[11px] text-slate-400">{new Date(act.created_at).toLocaleDateString()}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400">{new Date(act.created_at).toLocaleDateString()}</span>
+                            {(() => {
+                              const pt = String(act.parent_type || '').toLowerCase();
+                              const target = pt === 'deal' ? `/deals?deal_id=${act.parent_id}` : pt === 'task' ? `/tasks?task_id=${act.parent_id}` : (pt === 'customer' || pt === 'lead') ? `/customers?customer360=${act.parent_id}` : null;
+                              return target ? (
+                                <button type="button" title={isRTL ? 'عرض' : 'View'} onClick={() => navigate(target)} className="p-1.5 bg-white border border-slate-200 hover:border-indigo-300 text-slate-500 hover:text-indigo-600 rounded-lg"><Eye size={13} /></button>
+                              ) : null;
+                            })()}
+                          </span>
                         </div>
                       ))}
                       {(salesman360?.recent_activities || []).length === 0 && (
@@ -1395,7 +1411,8 @@ const SalesManagement = () => {
                 </div>
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </div>

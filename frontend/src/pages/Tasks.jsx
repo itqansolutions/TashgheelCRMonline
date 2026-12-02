@@ -156,6 +156,14 @@ const Tasks = () => {
   const [saving, setSaving] = useState(false);
   const [viewingTask, setViewingTask] = useState(null);
 
+  const taskIdParam = searchParams.get('task_id');
+  useEffect(() => {
+    if (!taskIdParam) return;
+    const found = tasks.find(x => String(x.id) === String(taskIdParam));
+    if (found) { setViewingTask(found); return; }
+    api.get(`/tasks/${taskIdParam}`).then(r => { if (r.data?.data) setViewingTask(r.data.data); }).catch(() => {});
+  }, [taskIdParam, tasks.length]);
+
   const fetchTasks = async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
