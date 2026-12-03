@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bot, Send, Sparkles, AlertCircle, Loader2, Languages, ThumbsUp, ThumbsDown, RefreshCw, Newspaper, BellRing } from 'lucide-react';
+import { Bot, Send, Sparkles, AlertCircle, Loader2, Languages, ThumbsUp, ThumbsDown, RefreshCw, Newspaper, BellRing, Trash2 } from 'lucide-react';
 import { Chart, registerables } from 'chart.js';
 import { Bar, Line, Pie } from 'react-chartjs-2';
 import api from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 Chart.register(...registerables);
 
@@ -16,7 +17,7 @@ const STR = {
         placeholder: 'اكتب سؤالك هنا...',
         thinking: 'بفكر في بياناتك...',
         genericError: 'حصل خطأ، جرّب تاني.',
-        tabChat: 'المحادثة', tabDigest: 'الملخص', tabAlerts: 'التنبيهات',
+        tabChat: 'المحادثة', tabDigest: 'الملخص', tabAlerts: 'التنبيهات', clearChat: 'امسح المحادثة',
         daily: 'يومي', weekly: 'أسبوعي', generate: 'حدّث الملخص دلوقتي', noDigest: 'لسه مفيش ملخص. دوس "حدّث الملخص".',
         noAlerts: 'مفيش تنبيهات دلوقتي. كل حاجة تمام.', stats: 'الأرقام', newLeads: 'ليدز جديدة', won: 'صفقات اتقفلت', lost: 'صفقات خسرانة', wonValue: 'قيمة المقفول', openDeals: 'صفقات مفتوحة', openValue: 'قيمة المفتوح', overdue: 'مهام متأخرة', contracts: 'عقود جديدة',
         capNote: 'الملخص النصي اتخطى (الحد اليومي خلص). الأرقام متاحة.', llmNote: 'تعذّر كتابة الملخص النصي. الأرقام متاحة.',
@@ -40,7 +41,7 @@ const STR = {
         placeholder: 'Type your question...',
         thinking: 'Thinking through your data...',
         genericError: 'Something went wrong, try again.',
-        tabChat: 'Chat', tabDigest: 'Digest', tabAlerts: 'Alerts',
+        tabChat: 'Chat', tabDigest: 'Digest', tabAlerts: 'Alerts', clearChat: 'Clear chat',
         daily: 'Daily', weekly: 'Weekly', generate: 'Refresh digest now', noDigest: 'No digest yet. Press "Refresh digest".',
         noAlerts: 'No alerts right now. All good.', stats: 'Numbers', newLeads: 'New leads', won: 'Deals won', lost: 'Deals lost', wonValue: 'Won value', openDeals: 'Open deals', openValue: 'Open value', overdue: 'Overdue tasks', contracts: 'New contracts',
         capNote: 'Text summary skipped (daily cap reached). Numbers are available.', llmNote: 'Could not write the text summary. Numbers are available.',
@@ -227,8 +228,38 @@ const FeedbackBar = ({ m, s, onSent }) => {
     );
 };
 
+// Persist a small tail of the chat per tenant+user in browser storage.
+// Only the compact render (text + capped views) is stored, never raw rows,
+// tables or charts, and phone-looking digit runs are scrubbed before saving.
+const AI_CHAT_MAX = 20;
+const aiChatKey = (tenantId, userId) => `ai_chat_${tenantId}_${userId}`;
+const scrubPhones = (val) => typeof val === 'string' ? val.replace(/\+?\d[\d\s-]{7,}\d/g, '***') : val;
+const compactMessage = (m) => ({
+    role: m.role,
+    text: scrubPhones(m.text),
+    lang: m.lang,
+    isError: m.isError,
+    audit_id: m.audit_id,
+    views: Array.isArray(m.views) ? m.views.map(v => ({
+        title: v.title,
+        columns: v.columns,
+        rows: (v.rows || []).map(r => r.map(scrubPhones)),
+        shown: v.shown,
+        total: v.total,
+    })) : undefined,
+});
+const loadAiChat = (key) => {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.slice(-AI_CHAT_MAX) : [];
+    } catch { return []; }
+};
+
 const AIAssistant = () => {
     const { lang: appLang } = useLanguage();
+    const { user } = useAuth();
     // Local assistant language: the user picks which language the assistant
     // talks in, independent of the app-wide UI language.
     const [lang, setLang] = useState(appLang === 'en' ? 'en' : 'ar');
@@ -241,10 +272,31 @@ const AIAssistant = () => {
     const [loading, setLoading] = useState(false);
     const bottomRef = useRef(null);
     const [tab, setTab] = useState('chat');
+    const chatKey = user?.tenant_id && user?.id ? aiChatKey(user.tenant_id, user.id) : null;
+    const restoredRef = useRef(false);
 
     useEffect(() => {
         api.get('/ai/status').then(r => setStatus(r.data)).catch(() => setStatus({ enabled: false, configured: false }));
     }, []);
+
+    // Restore the saved tail once we know who is signed in.
+    useEffect(() => {
+        if (!chatKey || restoredRef.current) return;
+        restoredRef.current = true;
+        const saved = loadAiChat(chatKey);
+        if (saved.length) setMessages(saved);
+    }, [chatKey]);
+
+    // Save the compact tail on every change.
+    useEffect(() => {
+        if (!chatKey || !restoredRef.current) return;
+        try { localStorage.setItem(chatKey, JSON.stringify(messages.slice(-AI_CHAT_MAX).map(compactMessage))); } catch { /* storage full or blocked: chat still works */ }
+    }, [messages, chatKey]);
+
+    const clearChat = () => {
+        setMessages([]);
+        if (chatKey) { try { localStorage.removeItem(chatKey); } catch { /* ignore */ } }
+    };
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -313,6 +365,15 @@ const AIAssistant = () => {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
+                    {messages.length > 0 && (
+                        <button onClick={clearChat}
+                            className="flex items-center gap-1.5 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full px-3 py-1.5 transition-colors"
+                            title={s.clearChat}
+                            data-testid="ai-clear-chat">
+                            <Trash2 size={13} />
+                            {s.clearChat}
+                        </button>
+                    )}
                     {LangToggle}
                     {status && (
                         <span className="text-[11px] font-bold text-slate-400 bg-slate-100 rounded-full px-3 py-1">

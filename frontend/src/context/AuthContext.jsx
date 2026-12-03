@@ -155,6 +155,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
     localStorage.removeItem('subscription');
     localStorage.removeItem('branch_id');
+    // Drop any saved AI assistant chat tails on sign-out.
+    Object.keys(localStorage).filter(k => k.startsWith('ai_chat_')).forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('has_welcomed');
     setUser(null);
     setSubscription(null);
