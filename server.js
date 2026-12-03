@@ -163,6 +163,7 @@ app.use(express.static(frontendPath, {
 
 // Global Subscription & Branch Guard (applies only to /api routes below)
 app.use('/api', authMiddleware, require('./middleware/deleteRoleBoundary'), branchScope, subscriptionGuard);
+app.use('/api', require('./middleware/ownerPhoneScrub')); // hide numbers of owners the viewer may not see, in every JSON response
 
 const templateGuard = require('./middleware/templateGuard');
 

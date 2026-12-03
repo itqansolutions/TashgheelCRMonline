@@ -180,4 +180,4 @@ async function maskConversations(user, rows) {
   }
 }
 
-module.exports = { maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };
+module.exports = { getViewerContext, canSee, maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };

@@ -1133,7 +1133,11 @@ exports.getConversations = async (req, res) => {
     if (search && String(search).trim()) {
       params.push(`%${String(search).trim()}%`);
       const sIdx = params.length;
-      query += ` AND (c.contact_name ILIKE $${sIdx} OR c.phone_number ILIKE $${sIdx} OR c.last_message_body ILIKE $${sIdx} OR cust.name ILIKE $${sIdx})`;
+      const _priv = require('../services/ownerPhonePrivacyService');
+      const _limited = (await _priv.isEnabled(tenantId)) && !(await _priv.isApprover(req.user));
+      query += _limited
+        ? ` AND (c.contact_name ILIKE $${sIdx} OR c.last_message_body ILIKE $${sIdx} OR cust.name ILIKE $${sIdx})`
+        : ` AND (c.contact_name ILIKE $${sIdx} OR c.phone_number ILIKE $${sIdx} OR c.last_message_body ILIKE $${sIdx} OR cust.name ILIKE $${sIdx})`;
     }
 
     query += ` ORDER BY c.last_message_at DESC NULLS LAST LIMIT 100`;
