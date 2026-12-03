@@ -75,7 +75,8 @@ class AccessScopeService {
     assigneeCol = 'assigned_to',
     paramIndex = 1,
     teamCol,
-    includeUnassigned = false
+    includeUnassigned = false,
+    managerCol = null
   }) {
     // Deals carry an optional owning team. Rows owned by a team are visible to
     // that team's members, supervising manager and leader, in addition to the
@@ -87,7 +88,8 @@ class AccessScopeService {
     // Callers that show "unassigned" records opt in with includeUnassigned so every
     // user allowed on that screen sees them, while assigned records keep the usual
     // ownership rules. Admin above is already unrestricted.
-    const finish = (result) => {
+    const finish = (rawResult) => {
+      const result = this._withRecordManager(rawResult, { user, tableAlias, managerCol });
       if (!includeUnassigned) return result;
       const col = tableAlias ? `${tableAlias}.${assigneeCol}` : assigneeCol;
       const teamExpression = teamCol ? (tableAlias ? `${tableAlias}.${teamCol}` : teamCol) : null;
@@ -129,6 +131,55 @@ class AccessScopeService {
     const params = [String(user.id)];
     const withMembers = this._withManagedMembers({ sql, params, nextParamIndex: paramIndex + 1 }, { user, tableAlias, assigneeCol });
     return finish(this._withTeam(withMembers, { user, tableAlias, teamCol }));
+  }
+
+  // Record-manager visibility (Ali 2026-12-03). Opt-in via managerCol (customers/owners only).
+  // A record whose manager column holds user M is visible to: M himself, the members of any
+  // sales team M manages or leads, and the users inside M's department scope (departments M
+  // manages, or his own department when his role is manager/supervisor, plus their sub-departments).
+  // Equivalent per-user form: the viewer sees the record when M is the viewer, or M manages/leads a team the
+  // viewer belongs to, or M manages / is the manager-role user of the viewer's department or any ancestor.
+  _withRecordManager(base, { user, tableAlias, managerCol }) {
+    if (!managerCol) return base;
+    const col = tableAlias ? `${tableAlias}.${managerCol}` : managerCol;
+    const pUser = base.nextParamIndex;
+    const pTenant = base.nextParamIndex + 1;
+    const pDept = base.nextParamIndex + 2;
+    const sql = `(${col} IS NOT NULL AND (
+      ${col}::text = $${pUser}::text
+      OR ${col}::text IN (
+        SELECT st.manager_id::text FROM sales_teams st
+        JOIN sales_team_members stm ON stm.team_id = st.id AND stm.tenant_id::text = st.tenant_id::text
+        WHERE st.tenant_id::text = $${pTenant}::text AND stm.user_id::text = $${pUser}::text
+          AND st.is_active IS NOT FALSE AND stm.is_active IS NOT FALSE AND st.manager_id IS NOT NULL
+        UNION
+        SELECT st.leader_id::text FROM sales_teams st
+        JOIN sales_team_members stm ON stm.team_id = st.id AND stm.tenant_id::text = st.tenant_id::text
+        WHERE st.tenant_id::text = $${pTenant}::text AND stm.user_id::text = $${pUser}::text
+          AND st.is_active IS NOT FALSE AND stm.is_active IS NOT FALSE AND st.leader_id IS NOT NULL
+      )
+      OR ${col}::text IN (
+        WITH RECURSIVE anc(id, parent_id) AS (
+          SELECT d.id, d.parent_department_id FROM departments d
+           WHERE d.id = $${pDept}::int AND d.tenant_id::text = $${pTenant}::text
+          UNION ALL
+          SELECT d.id, d.parent_department_id FROM departments d
+            JOIN anc a ON d.id = a.parent_id WHERE d.tenant_id::text = $${pTenant}::text
+        )
+        SELECT dm.manager_id::text FROM departments dm
+         WHERE dm.tenant_id::text = $${pTenant}::text AND dm.id IN (SELECT id FROM anc) AND dm.manager_id IS NOT NULL
+        UNION
+        SELECT u.id::text FROM users u
+         WHERE u.tenant_id::text = $${pTenant}::text AND u.role IN ('manager', 'supervisor')
+           AND u.department_id IN (SELECT id FROM anc)
+      )
+    ))`;
+    const deptId = user.department_id ? parseInt(user.department_id, 10) : null;
+    return {
+      sql: `(${base.sql} OR ${sql})`,
+      params: [...base.params, String(user.id), String(user.tenant_id), Number.isInteger(deptId) ? deptId : null],
+      nextParamIndex: base.nextParamIndex + 3
+    };
   }
 
   // Sales-team manager/leader visibility: records personally assigned to members of

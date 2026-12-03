@@ -25,14 +25,15 @@ const getCustomerVisibilityMode = async (tenantId) => {
 // Scoped-mode access check for customer-by-id reads. Uses the same
 // accessScopeService ownership rules as the list endpoint, so list and detail
 // stay consistent (invisible in list => 404 by direct id).
-const canAccessCustomerScoped = async (user, tenantId, branchId, customerId) => {
+const canAccessCustomerScoped = async (user, tenantId, branchId, customerId, { viaManager = false } = {}) => {
   if (user.role === 'admin') return true;
   const scope = await accessScopeService.buildScopePredicate({
     user,
     tableAlias: 'c',
     assigneeCol: 'assigned_to',
     paramIndex: 4,
-    includeUnassigned: true
+    includeUnassigned: true,
+    managerCol: viaManager ? 'manager_id' : null
   });
   if (!scope.sql || scope.sql === '1=1') return true;
   const r = await db.query(
@@ -208,7 +209,8 @@ exports.getCustomers = async (req, res) => {
     tableAlias: 'c',
     assigneeCol: 'assigned_to',
     paramIndex: paramIdx,
-    includeUnassigned: true
+    includeUnassigned: true,
+    managerCol: 'manager_id'
   });
   const visibilityMode = await getCustomerVisibilityMode(tenant_id);
   if (visibilityMode !== 'shared' && scope.sql && scope.sql !== '1=1') {
@@ -303,7 +305,7 @@ exports.getCustomerById = async (req, res) => {
 
   try {
     if ((await getCustomerVisibilityMode(tenant_id)) === 'scoped'
-        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, req.params.id))) {
+        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, req.params.id, { viaManager: true }))) {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
     }
     const result = await db.query(`
@@ -883,7 +885,7 @@ exports.getCustomerStatement = async (req, res) => {
 
   try {
     if ((await getCustomerVisibilityMode(tenant_id)) === 'scoped'
-        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, customer_id))) {
+        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, customer_id, { viaManager: true }))) {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
     }
     // 1. Verify customer belongs to this tenant/branch
@@ -999,7 +1001,7 @@ exports.getCustomer360 = async (req, res) => {
 
   try {
     if ((await getCustomerVisibilityMode(tenant_id)) === 'scoped'
-        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, customer_id))) {
+        && !(await canAccessCustomerScoped(req.user, tenant_id, branch_id, customer_id, { viaManager: true }))) {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
     }
     // 1. Fetch customer with strict tenant and branch isolation
