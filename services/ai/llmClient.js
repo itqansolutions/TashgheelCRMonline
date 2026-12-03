@@ -12,11 +12,12 @@ const DEFAULT_MODELS = {
 
 const TIMEOUT_MS = 45000;
 const TRANSIENT = [429, 500, 502, 503, 504];
-const GEMINI_FALLBACKS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+// Current stable fast models per Google's model list (2.5-flash / 2.0-flash are deprecated or shut down).
+const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
-async function postJsonOnce(url, { headers = {}, body }) {
+async function postJsonOnce(url, { headers = {}, body, timeoutMs = TIMEOUT_MS }) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res;
     try {
         res = await fetch(url, {
@@ -27,7 +28,7 @@ async function postJsonOnce(url, { headers = {}, body }) {
         });
     } catch (err) {
         clearTimeout(timer);
-        if (err.name === 'AbortError') throw new Error('AI provider request timed out');
+        if (err.name === 'AbortError') { const te = new Error('AI provider request timed out'); te.timeout = true; throw te; }
         throw new Error(`AI provider unreachable: ${err.message}`);
     }
     clearTimeout(timer);
@@ -96,11 +97,12 @@ async function complete({ provider, model, apiKey, system, user }) {
     }
 
     if (provider === 'gemini') {
-        const callModel = async (m, delays) => {
+        const callModel = async (m, delays, timeoutMs) => {
             const data = await postJson(
                 `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
                 {
                     headers: { 'x-goog-api-key': apiKey },
+                    timeoutMs,
                     body: {
                         systemInstruction: { parts: [{ text: system }] },
                         contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -115,11 +117,11 @@ async function complete({ provider, model, apiKey, system, user }) {
         // A busy model (429/5xx) should not fail the question: after short retries, try the fallback models once each.
         const fallbacks = GEMINI_FALLBACKS.filter(m => m !== resolvedModel);
         try {
-            return await callModel(resolvedModel, fallbacks.length ? [1500, 3000] : undefined);
+            return await callModel(resolvedModel, fallbacks.length ? [1500, 3000] : undefined, fallbacks.length ? 40000 : TIMEOUT_MS);
         } catch (err) {
-            if (!TRANSIENT.includes(err.status)) throw err;
+            if (!TRANSIENT.includes(err.status) && !err.timeout) throw err;
             for (const m of fallbacks) {
-                try { return await callModel(m, []); } catch (e2) { /* try next; keep the original error */ }
+                try { return await callModel(m, [], 25000); } catch (e2) { /* try next; keep the original error */ }
             }
             throw err;
         }

@@ -230,7 +230,7 @@ exports.ask = async (req, res) => {
             sqlText = await llm.complete({ ...llmOpts, system: SQL_SYSTEM + schemaText + examples, user: question });
         } catch (err) {
             await audit(tenantId, userId, question, { status: 'llm_error', error: err.message, durationMs: Date.now() - startedAt });
-            if ([429, 500, 502, 503, 504].includes(err.status)) {
+            if ([429, 500, 502, 503, 504].includes(err.status) || /timed out/i.test(err.message)) {
                 return res.status(503).json({ status: 'error', message: lang === 'en' ? 'The AI provider is busy right now. Try again in a minute.' : 'مزود الذكاء الاصطناعي مشغول حالياً. جرب تاني بعد دقيقة.' });
             }
             return res.status(502).json({ status: 'error', message: 'AI provider request failed. Check the API key/model in the HUD.' });
