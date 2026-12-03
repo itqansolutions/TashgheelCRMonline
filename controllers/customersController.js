@@ -220,6 +220,24 @@ exports.getCustomers = async (req, res) => {
     paramIdx = scope.nextParamIndex;
   }
 
+  // Owner records (Ali 2026-12-03, owner privacy on): admin sees all owners; manager sees own + the ones added by people under him
+  // (department / sales team); employee sees only his own. Other owners are not in the list at all.
+  if (req.user.role !== 'admin' && await ownerPrivacy.isEnabled(tenant_id)) {
+    const ownScope = await accessScopeService.buildScopePredicate({
+      user: req.user,
+      tableAlias: 'c',
+      assigneeCol: 'assigned_to',
+      paramIndex: paramIdx,
+      includeUnassigned: false,
+      managerCol: 'manager_id'
+    });
+    if (ownScope.sql && ownScope.sql !== '1=1') {
+      query += ` AND (LOWER(COALESCE(c.entity_type,'customer')) NOT IN ('vendor','both') OR ${ownScope.sql})`;
+      params.push(...ownScope.params);
+      paramIdx = ownScope.nextParamIndex;
+    }
+  }
+
   // Dynamic Filters (Sanitized to prevent "invalid input syntax for type integer: '' ")
   if (req.query.classification_id && req.query.classification_id.trim() !== '') {
       if (req.query.classification_id === 'unclassified') {
@@ -278,7 +296,7 @@ exports.getCustomers = async (req, res) => {
 
   try {
     const result = await db.query(query, params);
-    res.json({ status: 'success', data: await ownerPrivacy.applyToRows(req.user, await ownerPrivacy.filterOwnerRows(req.user, result.rows)) });
+    res.json({ status: 'success', data: await ownerPrivacy.applyToRows(req.user, result.rows) });
   } catch (err) {
     console.error('[Customers API Error]', {
       error: err.message,
