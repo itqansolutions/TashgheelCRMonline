@@ -154,6 +154,7 @@ exports.getCustomers = async (req, res) => {
     SELECT
       c.*,
       COALESCE(u.name, 'Unassigned') as assigned_to_name,
+      mgr.name as manager_name,
       COALESCE(ls.name, 'Direct') as source_name,
       cc.name as classification_name,
       cc.color as classification_color,
@@ -170,6 +171,7 @@ exports.getCustomers = async (req, res) => {
       ld.pf_listing_reference as pf_listing_reference
     FROM customers c
     LEFT JOIN users u ON c.assigned_to::text = u.id::text AND c.tenant_id::text = u.tenant_id::text
+    LEFT JOIN users mgr ON c.manager_id::text = mgr.id::text AND c.tenant_id::text = mgr.tenant_id::text
     LEFT JOIN lead_sources ls ON c.source_id::text = ls.id::text
     LEFT JOIN customer_classifications cc ON c.classification_id = cc.id
     LEFT JOIN customer_areas ca ON c.area_id = ca.id
@@ -308,6 +310,7 @@ exports.getCustomerById = async (req, res) => {
       SELECT
         c.*,
         COALESCE(u.name, 'Unassigned') as assigned_to_name,
+      mgr.name as manager_name,
         COALESCE(ls.name, 'Direct') as source_name,
         cc.name as classification_name,
         cc.color as classification_color,
@@ -315,6 +318,7 @@ exports.getCustomerById = async (req, res) => {
         ca.color as area_color
       FROM customers c
       LEFT JOIN users u ON c.assigned_to::text = u.id::text AND c.tenant_id::text = u.tenant_id::text
+    LEFT JOIN users mgr ON c.manager_id::text = mgr.id::text AND c.tenant_id::text = mgr.tenant_id::text
       LEFT JOIN lead_sources ls ON c.source_id::text = ls.id::text
       LEFT JOIN customer_classifications cc ON c.classification_id = cc.id
       LEFT JOIN customer_areas ca ON c.area_id = ca.id
@@ -1003,6 +1007,7 @@ exports.getCustomer360 = async (req, res) => {
       SELECT
         c.*,
         COALESCE(u.name, 'Unassigned') as assigned_to_name,
+      mgr.name as manager_name,
         COALESCE(ls.name, 'Direct') as source_name,
         cc.name as classification_name,
         cc.color as classification_color,
@@ -1011,6 +1016,7 @@ exports.getCustomer360 = async (req, res) => {
         b.name as branch_name
       FROM customers c
       LEFT JOIN users u ON c.assigned_to::text = u.id::text AND c.tenant_id::text = u.tenant_id::text
+    LEFT JOIN users mgr ON c.manager_id::text = mgr.id::text AND c.tenant_id::text = mgr.tenant_id::text
       LEFT JOIN lead_sources ls ON c.source_id::text = ls.id::text
       LEFT JOIN customer_classifications cc ON c.classification_id::text = cc.id::text
       LEFT JOIN customer_areas ca ON c.area_id::text = ca.id::text
