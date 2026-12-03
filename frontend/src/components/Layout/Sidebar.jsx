@@ -171,6 +171,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
     ...(hasCrm ? [
       { name: 'Customers',        labelKey: 'sidebar.customers',        icon: <Users size={18} />,        path: '/customers' },
       ...(isRealEstate ? [{ name: 'Owners', labelKey: 'sidebar.owners', icon: <Key size={18} />, path: '/customers/owners' }] : []),
+      ...(isRealEstate ? [{ name: 'Keepers', labelKey: 'sidebar.propertyKeepers', icon: <Key size={18} />, path: '/customers/keepers' }] : []),
       { name: 'Deals',            labelKey: 'sidebar.deals',            icon: <Handshake size={18} />,    path: '/deals' },
       { name: 'Tasks',            labelKey: 'sidebar.tasks',            icon: <CheckSquare size={18} />,  path: '/tasks' },
     ] : []),
@@ -200,11 +201,11 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
   ];
   const salesItems = filterByAllowed(rawSalesItems).filter(item => {
     if(item.roleGuard && !item.roleGuard.includes(user?.role) && !isPathAllowed(item.path))return false;
-    if (['/customers','/customers/owners','/deals','/tasks','/sales/management','/finance?tab=Quotations'].includes(item.path)) return hasCrm;
+    if (['/customers','/customers/owners','/customers/keepers','/deals','/tasks','/sales/management','/finance?tab=Quotations'].includes(item.path)) return hasCrm;
     if (['/commissions','/handover','/rentals','/units-registry'].includes(item.path)) return hasRealEstate;
     return hasSales;
   });
-  const dailyPaths = ['/customers', '/customers/owners', '/deals', '/tasks', '/units-registry'];
+  const dailyPaths = ['/customers', '/customers/owners', '/customers/keepers', '/deals', '/tasks', '/units-registry'];
   const managementPaths = ['/sales/management', '/sales/salesmen', '/sales/target'];
   const dailySalesItems = salesItems.filter(item => dailyPaths.includes(item.path));
   const salesManagementItems = salesItems.filter(item => managementPaths.includes(item.path));

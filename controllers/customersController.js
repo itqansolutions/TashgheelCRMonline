@@ -232,7 +232,7 @@ exports.getCustomers = async (req, res) => {
       managerCol: 'manager_id'
     });
     if (ownScope.sql && ownScope.sql !== '1=1') {
-      query += ` AND (LOWER(COALESCE(c.entity_type,'customer')) NOT IN ('vendor','both') OR ${ownScope.sql})`;
+      query += ` AND (LOWER(COALESCE(c.entity_type,'customer')) NOT IN ('vendor','both','keeper') OR ${ownScope.sql})`;
       params.push(...ownScope.params);
       paramIdx = ownScope.nextParamIndex;
     }
@@ -529,7 +529,8 @@ const BULK_STATUS_ALIASES = {
 exports.bulkImportCustomers = async (req, res) => {
   const tenant_id = req.user.tenant_id;
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-  const importFromOwners = req.body?.screen === 'owners';
+  const importFromKeepers = req.body?.screen === 'keepers';
+  const importFromOwners = req.body?.screen === 'owners' || importFromKeepers;
 
   if (rows.length === 0) {
     return res.status(400).json({ status: 'error', code: 'NO_ROWS', message: 'No rows to import.' });
@@ -606,7 +607,7 @@ exports.bulkImportCustomers = async (req, res) => {
         // Owners screen makes every row an owner (vendor); an import from the
         // Customers screen makes every row a customer. The file's type column is
         // kept as the classification (auto-created when new).
-        const entity_type = importFromOwners ? 'vendor' : 'customer';
+        const entity_type = importFromKeepers ? 'keeper' : (importFromOwners ? 'vendor' : 'customer');
         let newTypeLabel = null;
         let pendingClassName = null;
         let pendingAreaName = null;

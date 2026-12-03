@@ -171,6 +171,7 @@ function App() {
                   <Route path="billing" element={<Billing />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="customers/owners" element={<Customers mode="owners" />} />
+                  <Route path="customers/keepers" element={<Customers mode="keepers" />} />
                   <Route path="contacts/customers" element={<ContactsCustomers />} />
                   <Route path="contacts/vendors" element={<ContactsVendors />} />
                   <Route path="contacts/employees" element={<ContactsEmployees />} />

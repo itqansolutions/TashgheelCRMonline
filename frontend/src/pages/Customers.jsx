@@ -16,7 +16,11 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 const Customers = ({ mode = 'customers' }) => {
-  const ownersMode = mode === 'owners';
+  // 'keepers' behaves exactly like 'owners' (same rules, privacy and number-request flow) but stores entity_type 'keeper'.
+  const keepersMode = mode === 'keepers';
+  const ownersMode = mode === 'owners' || keepersMode;
+  const ownerEntityType = keepersMode ? 'keeper' : 'vendor';
+  const personWord = (ar, en) => (isRTL ? ar : en);
   const { user } = useAuth();
   const { t, isRTL } = useLanguage();
   const [searchParams] = useSearchParams();
@@ -79,7 +83,7 @@ const Customers = ({ mode = 'customers' }) => {
     classification_id: '',
     area_id: '',
     manager_id: '',
-    entity_type: ownersMode ? 'vendor' : 'customer',
+    entity_type: ownersMode ? ownerEntityType : 'customer',
     budget_min: 0,
     budget_max: 0,
     preferred_area_min: 0,
@@ -205,7 +209,7 @@ const Customers = ({ mode = 'customers' }) => {
       setEditingCustomer(null);
       setFormData({
           name: '', company_name: '', email: '', phone: '', address: '', status: 'lead', source_id: '', classification_id: '', area_id: '', manager_id: '', assigned_to: '',
-          entity_type: ownersMode ? 'vendor' : 'customer', budget_min: 0, budget_max: 0, preferred_area_min: 0, preferred_area_max: 0, preferred_location: '', preferred_rooms: 0
+          entity_type: ownersMode ? ownerEntityType : 'customer', budget_min: 0, budget_max: 0, preferred_area_min: 0, preferred_area_max: 0, preferred_location: '', preferred_rooms: 0
       });
       setExpandedSections({
         basic: true,
@@ -363,7 +367,7 @@ const Customers = ({ mode = 'customers' }) => {
         preferred_area_min: r.preferred_area_min, preferred_area_max: r.preferred_area_max,
         preferred_location: r.preferred_location, preferred_rooms: r.preferred_rooms
       }));
-      const res = await api.post('/customers/bulk-import', { rows: payloadRows, screen: ownersMode ? 'owners' : 'customers' });
+      const res = await api.post('/customers/bulk-import', { rows: payloadRows, screen: keepersMode ? 'keepers' : (ownersMode ? 'owners' : 'customers') });
       const data = res.data?.data || {};
       setImportResult({
         total: data.total ?? importRows.length,
@@ -431,7 +435,7 @@ const Customers = ({ mode = 'customers' }) => {
       setIsModalOpen(false);
     } catch (err) {
       const dup = err.response?.data;
-      if (ownersMode && !editingCustomer && dup?.code === 'DUPLICATE_CUSTOMER_PHONE' && dup?.data?.existing_id && dup?.data?.same_branch) {
+      if (ownersMode && !keepersMode && !editingCustomer && dup?.code === 'DUPLICATE_CUSTOMER_PHONE' && dup?.data?.existing_id && dup?.data?.same_branch) {
         const nm = dup.data.existing_name || '';
         const ok = window.confirm(isRTL
           ? `الرقم ده مسجل بالفعل باسم "${nm}". تحوله إلى عميل ومالك بدل ما نضيف سجل جديد؟`
@@ -481,8 +485,8 @@ const Customers = ({ mode = 'customers' }) => {
         c.address?.toLowerCase().includes(q);
 
     const matchesEntity = ownersMode
-      ? (c.entity_type === 'vendor' || c.entity_type === 'both')
-      : (entityFilter === 'all' ? !(isRealEstate && c.entity_type === 'vendor') : (c.entity_type === entityFilter || (entityFilter === 'vendor' && c.entity_type === 'both') || (entityFilter === 'customer' && c.entity_type === 'both')));
+      ? (keepersMode ? c.entity_type === 'keeper' : (c.entity_type === 'vendor' || c.entity_type === 'both'))
+      : (c.entity_type === 'keeper' ? false : entityFilter === 'all' ? !(isRealEstate && c.entity_type === 'vendor') : (c.entity_type === entityFilter || (entityFilter === 'vendor' && c.entity_type === 'both') || (entityFilter === 'customer' && c.entity_type === 'both')));
     const matchesRooms = !roomsFilter || c.preferred_rooms === parseInt(roomsFilter);
     const matchesSource = sourceFilter === 'all' ||
         (sourceFilter === 'direct' && (!c.source_id || c.source_name === 'Direct')) ||
@@ -536,7 +540,7 @@ const Customers = ({ mode = 'customers' }) => {
   const columns = [
     {
       key: 'name',
-      label: ownersMode ? (isRTL ? 'اسم المالك' : 'Owner Name') : t('customers.customerName', 'Customer Name'),
+      label: ownersMode ? (keepersMode ? (isRTL ? 'اسم الكيبر' : 'Keeper Name') : (isRTL ? 'اسم المالك' : 'Owner Name')) : t('customers.customerName', 'Customer Name'),
       render: (val, item) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', flexShrink: 0 }}>
@@ -683,7 +687,7 @@ const Customers = ({ mode = 'customers' }) => {
       label: isRTL ? 'النوع' : 'Type',
       render: (val) => (
         <span style={{ fontSize: 12, fontWeight: 700, color: val === 'both' ? '#7c3aed' : '#0f766e' }}>
-          {val === 'both' ? (isRTL ? 'عميل ومالك' : 'Customer & Owner') : (isRTL ? 'مالك' : 'Owner')}
+          {val === 'both' ? (isRTL ? 'عميل ومالك' : 'Customer & Owner') : (val === 'keeper' ? (isRTL ? 'كيبر' : 'Keeper') : (isRTL ? 'مالك' : 'Owner'))}
         </span>
       )
     },
@@ -778,11 +782,11 @@ const Customers = ({ mode = 'customers' }) => {
       <div className="page-header">
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: '800' }}>
-            {ownersMode ? (isRTL ? 'الملاك' : 'Owners') : (isRealEstate ? t('customers.leadsTitle', 'Leads & Prospective Buyers') : t('customers.title', 'Customers'))}
+            {ownersMode ? (keepersMode ? (isRTL ? 'الكيبرز' : 'Keepers') : (isRTL ? 'الملاك' : 'Owners')) : (isRealEstate ? t('customers.leadsTitle', 'Leads & Prospective Buyers') : t('customers.title', 'Customers'))}
           </h2>
           <p style={{ color: 'var(--text-muted)' }}>
             {ownersMode
-              ? (isRTL ? 'ملاك الوحدات، وحداتهم، ومتابعتهم.' : 'Property owners, their units and follow-up.')
+              ? (keepersMode ? (isRTL ? 'كيبرز الوحدات ومتابعتهم.' : 'Property keepers and follow-up.') : (isRTL ? 'ملاك الوحدات، وحداتهم، ومتابعتهم.' : 'Property owners, their units and follow-up.'))
               : isRealEstate
               ? t('customers.leadsSubtitle', 'Manage your real estate interests and potential buyers.')
               : t('customers.subtitle', 'Manage your leads and active clients.')}
@@ -813,7 +817,7 @@ const Customers = ({ mode = 'customers' }) => {
           </button>
           <button label="add customer control" className="btn-add" onClick={() => handleOpenModal()}>
             <Plus size={20} />
-            {ownersMode ? (isRTL ? 'إضافة مالك' : 'Add Owner') : (isRealEstate ? t('customers.addLeadVendor', 'Add New Lead / Vendor') : t('customers.addCustomer', 'Add Customer'))}
+            {ownersMode ? (keepersMode ? (isRTL ? 'إضافة كيبر' : 'Add Keeper') : (isRTL ? 'إضافة مالك' : 'Add Owner')) : (isRealEstate ? t('customers.addLeadVendor', 'Add New Lead / Vendor') : t('customers.addCustomer', 'Add Customer'))}
           </button>
         </div>
       </div>
@@ -1087,7 +1091,7 @@ const Customers = ({ mode = 'customers' }) => {
       `}</style>
 
       <DataTable
-        title={ownersMode ? (isRTL ? 'قائمة الملاك' : 'Owners') : (isRealEstate ? t('customers.prospectiveBuyers', 'Prospective Buyers') : t('customers.customerDirectory', 'Customer Directory'))}
+        title={ownersMode ? (keepersMode ? (isRTL ? 'قائمة الكيبرز' : 'Keepers') : (isRTL ? 'قائمة الملاك' : 'Owners')) : (isRealEstate ? t('customers.prospectiveBuyers', 'Prospective Buyers') : t('customers.customerDirectory', 'Customer Directory'))}
         columns={ownersMode ? ownerColumns : columns}
         data={filteredCustomers}
         loading={loading}
@@ -1106,7 +1110,7 @@ const Customers = ({ mode = 'customers' }) => {
                 fontSize: '12px', fontWeight: '800', cursor: 'pointer'
             }}
           >
-            {ownersMode ? (isRTL ? 'ملف المالك 360' : 'OWNER 360') : t('customers.customer360', 'CUSTOMER 360')}
+            {ownersMode ? (keepersMode ? (isRTL ? 'ملف الكيبر 360' : 'KEEPER 360') : (isRTL ? 'ملف المالك 360' : 'OWNER 360')) : t('customers.customer360', 'CUSTOMER 360')}
           </button>
         )}
       />
@@ -1119,15 +1123,15 @@ const Customers = ({ mode = 'customers' }) => {
             setIsViewingDetails(false);
         }}
         title={isViewingDetails 
-          ? (ownersMode ? `${isRTL ? 'مساحة المالك 360°' : 'Owner 360 Workspace'} — ${editingCustomer?.name || ''}` : t('customers.customer360Workspace', 'Customer 360 Workspace — {name}', { name: editingCustomer?.name || '' }))
-          : (ownersMode ? (editingCustomer ? (isRTL ? 'تعديل مالك' : 'Edit Owner') : (isRTL ? 'إضافة مالك' : 'Add Owner')) : (editingCustomer ? t('customers.editCustomer', 'Edit Customer') : t('customers.addCustomer', 'Add Customer')))}
+          ? (ownersMode ? `${keepersMode ? (isRTL ? 'مساحة الكيبر 360°' : 'Keeper 360 Workspace') : (isRTL ? 'مساحة المالك 360°' : 'Owner 360 Workspace')} — ${editingCustomer?.name || ''}` : t('customers.customer360Workspace', 'Customer 360 Workspace — {name}', { name: editingCustomer?.name || '' }))
+          : (ownersMode ? (keepersMode ? (editingCustomer ? (isRTL ? 'تعديل كيبر' : 'Edit Keeper') : (isRTL ? 'إضافة كيبر' : 'Add Keeper')) : (editingCustomer ? (isRTL ? 'تعديل مالك' : 'Edit Owner') : (isRTL ? 'إضافة مالك' : 'Add Owner'))) : (editingCustomer ? t('customers.editCustomer', 'Edit Customer') : t('customers.addCustomer', 'Add Customer')))}
         footer={
           !isViewingDetails ? (
             <>
               <button label="cancel addition" className="btn-cancel" onClick={() => setIsModalOpen(false)}>{t('common.cancel', 'Cancel')}</button>
               <button label="save addition" className="btn-save" onClick={handleSubmit}>
                 {ownersMode
-                  ? (editingCustomer ? (isRTL ? 'حفظ التعديلات' : 'Update Owner') : (isRTL ? 'حفظ بيانات المالك' : 'Create Owner'))
+                  ? (editingCustomer ? (isRTL ? 'حفظ التعديلات' : (keepersMode ? 'Update Keeper' : 'Update Owner')) : (keepersMode ? (isRTL ? 'حفظ بيانات الكيبر' : 'Create Keeper') : (isRTL ? 'حفظ بيانات المالك' : 'Create Owner')))
                   : (editingCustomer ? t('customers.updateCustomer', 'Update Customer') : t('customers.createCustomer', 'Create Customer'))}
               </button>
             </>
@@ -1169,8 +1173,9 @@ const Customers = ({ mode = 'customers' }) => {
                         onChange={(e) => setFormData({...formData, entity_type: e.target.value})}
                       >
                         {!ownersMode && <option value="customer">{t('customers.entityCustomer', 'Customer (Buyer)')}</option>}
-                        <option value="vendor">{isRTL ? 'مالك' : 'Owner'}</option>
-                        <option value="both">{isRTL ? 'عميل ومالك' : 'Customer & Owner'}</option>
+                        {keepersMode && <option value="keeper">{isRTL ? 'كيبر' : 'Keeper'}</option>}
+                        {!keepersMode && <option value="vendor">{isRTL ? 'مالك' : 'Owner'}</option>}
+                        {!keepersMode && <option value="both">{isRTL ? 'عميل ومالك' : 'Customer & Owner'}</option>}
                         {!ownersMode && <option value="broker">{t('customers.entityBroker', 'Broker')}</option>}
                         {!ownersMode && <option value="partner">{t('customers.entityPartner', 'Partner')}</option>}
                       </select>

@@ -6,7 +6,7 @@
 const db = require('../config/db');
 const accessScopeService = require('./accessScopeService');
 
-const OWNER_TYPES = new Set(['vendor', 'both']);
+const OWNER_TYPES = new Set(['vendor', 'both', 'keeper']);
 const isOwnerRow = (row) => !!row && OWNER_TYPES.has(String(row.entity_type || '').toLowerCase());
 
 async function isEnabled(tenantId) {

@@ -63,6 +63,7 @@ const ALL_PAGES = [
   // Real Estate
   { id: '/units-registry', label: 'Units Registry' },
   { id: '/customers/owners', label: 'Owners' },
+  { id: '/customers/keepers', label: 'Property Keepers' },
   { id: '/sales/management', label: 'Sales Management' },
   // General & Administration
   { id: '/dashboard', label: 'Dashboard' },
