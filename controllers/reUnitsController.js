@@ -1216,6 +1216,7 @@ exports.getUnitOverview = async (req, res) => {
         const distinctSalesRepIds = new Set(
             scopedDeals.map(d => d.assigned_to ? String(d.assigned_to) : null).filter(Boolean)
         );
+        await require('../services/ownerPhonePrivacyService').maskByCustomerId(req.user, scopedDeals, 'customer_id', ['customer_phone']);
         const totalDealsCount = scopedDeals.length;
         const activeDealsCount = scopedDeals.filter(d => d.is_active).length;
 

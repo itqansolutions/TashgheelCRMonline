@@ -2016,6 +2016,7 @@ exports.getCustomerStatement = async (req, res) => {
             return res.status(404).json({ status: 'error', message: 'Customer not found' });
         }
         const customer = custRes.rows[0];
+        await require('../services/ownerPhonePrivacyService').maskByCustomerId(req.user, [customer], 'id', ['phone']);
 
         // 2. Invoices for this customer → DEBIT entries
         let invWhere = `

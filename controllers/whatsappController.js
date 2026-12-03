@@ -1139,7 +1139,8 @@ exports.getConversations = async (req, res) => {
     query += ` ORDER BY c.last_message_at DESC NULLS LAST LIMIT 100`;
 
     const result = await db.query(query, params);
-    res.json({ status: 'success', data: result.rows || [] });
+    const convRows = await require('../services/ownerPhonePrivacyService').maskConversations(req.user, result.rows || []);
+    res.json({ status: 'success', data: convRows });
   } catch (err) {
     console.error('[WhatsApp getConversations]', err);
     res.status(500).json({ status: 'error', message: err.message || 'Failed to retrieve conversations' });
@@ -1199,6 +1200,7 @@ exports.getMessages = async (req, res) => {
       WHERE id::text = $1::text AND tenant_id::text = $2::text
     `, [conversationId, tenantId]);
 
+    await require('../services/ownerPhonePrivacyService').maskConversations(req.user, [convRes.rows[0]]);
     res.json({
       status: 'success',
       data: {

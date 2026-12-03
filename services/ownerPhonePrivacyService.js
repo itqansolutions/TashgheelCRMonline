@@ -117,4 +117,67 @@ async function isApprover(user) {
   return ctx.approver;
 }
 
-module.exports = { isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };
+
+// Mask phone fields on rows that merely reference a customer id (finance statement, unit deals...).
+// items: array of objects; idField: key holding the customer id; phoneFields: keys to blank when that customer is a hidden owner.
+async function maskByCustomerId(user, items, idField, phoneFields) {
+  try {
+    if (!Array.isArray(items) || items.length === 0 || !user) return items;
+    if (!(await isEnabled(user.tenant_id))) return items;
+    const ctx = await getViewerContext(user);
+    if (ctx.approver) return items;
+    const ids = [...new Set(items.map(i => i && i[idField]).filter(v => v !== null && v !== undefined && v !== '').map(String))];
+    if (!ids.length) return items;
+    const q = await db.query(
+      `SELECT id, entity_type, assigned_to, manager_id FROM customers
+        WHERE tenant_id::text = $1::text AND id::text = ANY($2::text[])`,
+      [String(user.tenant_id), ids]
+    );
+    const hidden = new Set(q.rows.filter(r => isOwnerRow(r) && !canSee(ctx, user, r)).map(r => String(r.id)));
+    if (!hidden.size) return items;
+    items.forEach(i => {
+      if (i && hidden.has(String(i[idField]))) { phoneFields.forEach(f => { if (f in i) i[f] = null; }); i.phone_hidden = true; }
+    });
+    return items;
+  } catch (e) {
+    console.warn('[ownerPrivacy maskByCustomerId]', e.message);
+    return items;
+  }
+}
+
+const last9 = (v) => String(v || '').replace(/\D/g, '').slice(-9);
+
+// WhatsApp conversation rows: hide the phone (and a phone-like contact name) when the chat belongs to an owner the viewer may not see.
+async function maskConversations(user, rows) {
+  try {
+    if (!Array.isArray(rows) || rows.length === 0 || !user) return rows;
+    if (!(await isEnabled(user.tenant_id))) return rows;
+    const ctx = await getViewerContext(user);
+    if (ctx.approver) return rows;
+    const ids = [...new Set(rows.map(r => r.customer_id).filter(v => v !== null && v !== undefined).map(String))];
+    const tails = [...new Set(rows.map(r => last9(r.phone_number)).filter(t => t.length >= 7))];
+    const q = await db.query(
+      `SELECT id, phone, entity_type, assigned_to, manager_id FROM customers
+        WHERE tenant_id::text = $1::text AND LOWER(COALESCE(entity_type,'')) IN ('vendor','both')
+          AND (id::text = ANY($2::text[]) OR RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 9) = ANY($3::text[]))`,
+      [String(user.tenant_id), ids, tails]
+    );
+    const hiddenOwners = q.rows.filter(r => !canSee(ctx, user, r));
+    if (!hiddenOwners.length) return rows;
+    const hid = new Set(hiddenOwners.map(r => String(r.id)));
+    const hidTails = new Set(hiddenOwners.map(r => last9(r.phone)).filter(t => t.length >= 7));
+    rows.forEach(r => {
+      const match = (r.customer_id != null && hid.has(String(r.customer_id))) || hidTails.has(last9(r.phone_number));
+      if (!match) return;
+      r.phone_number = '••••••••';
+      r.phone_hidden = true;
+      if (/\d{6,}/.test(String(r.contact_name || ''))) r.contact_name = r.customer_actual_name || 'مالك';
+    });
+    return rows;
+  } catch (e) {
+    console.warn('[ownerPrivacy maskConversations]', e.message);
+    return rows;
+  }
+}
+
+module.exports = { maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };
