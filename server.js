@@ -167,6 +167,7 @@ app.use('/api', authMiddleware, require('./middleware/deleteRoleBoundary'), bran
 const templateGuard = require('./middleware/templateGuard');
 
 app.use('/api/customers', moduleGuard('crm'), customerRoutes);
+app.use('/api/sensitive-requests', moduleGuard('crm'), require('./routes/sensitiveRequestRoutes'));
 app.use('/api/meta', moduleGuard('marketing', 'crm'), metaRoutes);
 // WhatsApp QR linking (unofficial pairing) — isolated second track, admin-only routes.
 app.use('/api/whatsapp/qr', moduleGuard('marketing', 'crm'), require('./routes/whatsappQrRoutes'));

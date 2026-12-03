@@ -54,6 +54,25 @@ exports.updateCustomerVisibility = async (req, res) => {
   }
 };
  
+// @desc    Get / set owner phone privacy for the current tenant (admin only)
+exports.getOwnerPhonePrivacy = async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ status: 'error', message: 'Not authorized: admins only' });
+  const privacy = require('../services/ownerPhonePrivacyService');
+  res.json({ status: 'success', data: { owner_phone_privacy: await privacy.isEnabled(req.user.tenant_id) } });
+};
+exports.updateOwnerPhonePrivacy = async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ status: 'error', message: 'Not authorized: admins only' });
+  const on = req.body?.owner_phone_privacy === true || req.body?.owner_phone_privacy === 'true';
+  try {
+    const r = await db.query('UPDATE tenants SET owner_phone_privacy = $1 WHERE id::text = $2::text RETURNING owner_phone_privacy', [on, String(req.user.tenant_id)]);
+    if (!r.rows[0]) return res.status(404).json({ status: 'error', message: 'Tenant not found' });
+    res.json({ status: 'success', data: { owner_phone_privacy: r.rows[0].owner_phone_privacy } });
+  } catch (err) {
+    console.error('[updateOwnerPhonePrivacy]', err.message);
+    res.status(500).json({ status: 'error', message: 'Server error' });
+  }
+};
+
 // @desc    Get inventory costing method for the current tenant ('average' | 'fifo')
 // @route   GET /api/tenants/my/costing-method
 // @access  Private (Admin)

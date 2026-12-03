@@ -1,0 +1,11 @@
+const express = require('express');
+const router = express.Router();
+const authMiddleware = require('../middleware/auth');
+const c = require('../controllers/sensitiveRequestsController');
+router.use(authMiddleware);
+router.get('/', c.list);
+router.post('/', c.create);
+router.post('/:id/approve', c.approve);
+router.post('/:id/reject', c.reject);
+router.post('/:id/reveal', c.reveal);
+module.exports = router;

@@ -326,7 +326,7 @@ function App() {
                   <Route 
                     path="approvals" 
                     element={
-                      <ProtectedRoute allowedRoles={['admin', 'manager']}>
+                      <ProtectedRoute allowedRoles={['admin', 'manager', 'supervisor']}>
                         <ApprovalCenter />
                       </ProtectedRoute>
                     } 

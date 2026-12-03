@@ -178,6 +178,7 @@ const Customers = ({ mode = 'customers' }) => {
         company_name: customer.company_name || '',
         email: customer.email || '',
         phone: customer.phone || '',
+        phone_hidden: !!customer.phone_hidden,
         address: customer.address || '',
         status: customer.status || 'lead',
         source_id: customer.source_id || '',
@@ -511,6 +512,27 @@ const Customers = ({ mode = 'customers' }) => {
     }
   };
 
+  const [numberModal, setNumberModal] = useState(null);
+  const requestNumber = async (item) => {
+    try {
+      await api.post('/sensitive-requests', { type: 'owner_number', customer_id: item.id });
+      toast.success(isRTL ? 'تم إرسال طلب الرقم للسيلز أدمن' : 'Number request sent to the sales admin');
+      fetchCustomers(false);
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isRTL ? 'تعذر إرسال الطلب' : 'Could not send the request'));
+    }
+  };
+  const revealNumber = async (item) => {
+    if (!window.confirm(isRTL ? 'الرقم هيظهر مرة واحدة بس. تكمل؟' : 'The number is shown only once. Continue?')) return;
+    try {
+      const res = await api.post(`/sensitive-requests/${item.my_number_request_id}/reveal`);
+      setNumberModal(res.data.data);
+      fetchCustomers(false);
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isRTL ? 'الرقم مش متاح' : 'Number not available'));
+    }
+  };
+
   const columns = [
     {
       key: 'name',
@@ -530,7 +552,18 @@ const Customers = ({ mode = 'customers' }) => {
     {
       key: 'phone',
       label: t('customers.phone', 'Phone / Mobile'),
-      render: (val) => val ? (
+      render: (val, item) => item?.phone_hidden ? (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="num-en" style={{ letterSpacing: 2, color: '#94a3b8', direction: 'ltr' }}>•••• ••• ••••</span>
+          {item.my_number_request === 'pending' ? (
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#b45309', background: '#fef3c7', borderRadius: 999, padding: '2px 8px' }}>{isRTL ? 'بانتظار الموافقة' : 'Awaiting approval'}</span>
+          ) : item.my_number_request === 'approved' ? (
+            <button type="button" onClick={(e) => { e.stopPropagation(); revealNumber(item); }} style={{ fontSize: 11, fontWeight: 700, color: '#047857', background: '#d1fae5', border: '1px solid #6ee7b7', borderRadius: 999, padding: '2px 10px', cursor: 'pointer' }}>{isRTL ? 'عرض الرقم (مرة واحدة)' : 'Show number (once)'}</button>
+          ) : (
+            <button type="button" onClick={(e) => { e.stopPropagation(); requestNumber(item); }} style={{ fontSize: 11, fontWeight: 700, color: '#4338ca', background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 999, padding: '2px 10px', cursor: 'pointer' }}>{item.my_number_request === 'rejected' ? (isRTL ? 'اتـرفض - اطلب تاني' : 'Rejected - request again') : (isRTL ? 'طلب رقم' : 'Request number')}</button>
+          )}
+        </span>
+      ) : val ? (
         <span className="num-en" style={{ fontWeight: '700', direction: 'ltr', display: 'inline-block', color: '#1e293b' }}>{val}</span>
       ) : <span style={{ color: '#94a3b8' }}>—</span>
     },
@@ -786,6 +819,13 @@ const Customers = ({ mode = 'customers' }) => {
       </div>
 
       {/* Bulk Import from Excel Modal (Ali 2026-11-29) */}
+      <Modal isOpen={!!numberModal} onClose={() => setNumberModal(null)} title={isRTL ? 'رقم المالك (مرة واحدة)' : 'Owner number (one time)'} maxWidth="420px">
+        <div style={{ textAlign: 'center', padding: 8 }}>
+          <div style={{ fontWeight: 800, marginBottom: 10 }}>{numberModal?.name}</div>
+          <div className="num-en" dir="ltr" style={{ fontSize: 26, fontWeight: 800, letterSpacing: 1 }}>{numberModal?.phone || '—'}</div>
+          <div style={{ marginTop: 12, fontSize: 12, color: '#b45309' }}>{isRTL ? 'انسخه دلوقتي، مش هيظهر تاني. لو احتجته تاني اعمل طلب جديد.' : 'Copy it now. It will not be shown again; make a new request if needed.'}</div>
+        </div>
+      </Modal>
       <Modal
         isOpen={showImportModal}
         onClose={() => { setShowImportModal(false); resetImportState(); }}
@@ -1162,9 +1202,10 @@ const Customers = ({ mode = 'customers' }) => {
                       <label>{t('customers.phone', 'Phone Number')}</label>
                       <input
                         type="text"
-                        placeholder="+20 123 456 789"
                         dir="ltr" style={isRTL ? { textAlign: 'right' } : undefined}
-                        value={formData.phone}
+                        value={formData.phone_hidden ? '' : formData.phone}
+                        disabled={!!formData.phone_hidden}
+                        placeholder={formData.phone_hidden ? (isRTL ? 'مخفي - اطلب الرقم من القائمة' : 'Hidden - request it from the list') : '+20 123 456 789'}
                         onChange={(e) => setFormData({...formData, phone: e.target.value})}
                       />
                     </div>

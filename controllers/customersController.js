@@ -1,6 +1,7 @@
 const { isValidCustomerEmail } = require('../utils/customerValidation');
 const { phoneMatchKey } = require('../utils/duplicateKeys');
 const db = require('../config/db');
+const ownerPrivacy = require('../services/ownerPhonePrivacyService');
 const accessScopeService = require('../services/accessScopeService');
 const notificationService = require('../services/notificationService');
 const { logAction, logCreate, logUpdate, logDelete, ACTIONS, LOG_LEVELS } = require('../services/loggerService');
@@ -277,7 +278,7 @@ exports.getCustomers = async (req, res) => {
 
   try {
     const result = await db.query(query, params);
-    res.json({ status: 'success', data: result.rows });
+    res.json({ status: 'success', data: await ownerPrivacy.applyToRows(req.user, result.rows) });
   } catch (err) {
     console.error('[Customers API Error]', {
       error: err.message,
@@ -330,7 +331,7 @@ exports.getCustomerById = async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
     }
-    res.json({ status: 'success', data: result.rows[0] });
+    res.json({ status: 'success', data: await ownerPrivacy.applyToRow(req.user, result.rows[0]) });
   } catch (err) {
     console.error('[Customer Detail Error]', { error: err.message, tenantId: tenant_id, branchId: branch_id });
     res.status(500).json({ status: 'error', message: 'Failed to resolve customer context' });
@@ -714,7 +715,7 @@ exports.bulkImportCustomers = async (req, res) => {
 // @access  Private
 exports.updateCustomer = async (req, res) => {
   if (!isValidCustomerEmail(req.body.email)) return res.status(400).json({ status: 'error', message: 'Invalid email address', field: 'email' });
-  const {
+  let {
     name, company_name, email, phone, address, source_id, assigned_to, manager_id, status,
     entity_type, budget_min, budget_max, preferred_area_min, preferred_area_max, preferred_location, preferred_rooms,
     tax_no, reg_no, is_active, is_blacklisted, classification_id, area_id
@@ -734,6 +735,15 @@ exports.updateCustomer = async (req, res) => {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized for this branch' });
     }
     const oldData = oldResult.rows[0];
+
+    // Owner phone privacy: a viewer who cannot see the number can neither overwrite it nor re-assign the record to gain it.
+    if (!(await ownerPrivacy.canViewPhone(req.user, oldData))) {
+      phone = oldData.phone;
+      const changed = (nv, ov) => nv !== undefined && nv !== null && String(nv) !== '' && String(nv) !== String(ov ?? '');
+      if (changed(assigned_to, oldData.assigned_to) || changed(manager_id, oldData.manager_id)) {
+        return res.status(403).json({ status: 'error', code: 'OWNER_PRIVACY', message: 'Not allowed to re-assign an owner whose number is hidden from you.', message_ar: 'مينفعش تغيّر مسؤول مالك رقمه مخفي عنك.' });
+      }
+    }
 
     // Duplicate customer guard on edit: the phone number identifies the customer.
     if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
@@ -841,7 +851,7 @@ exports.updateCustomer = async (req, res) => {
     }
 
 
-    res.json({ status: 'success', data: result.rows[0] });
+    res.json({ status: 'success', data: await ownerPrivacy.applyToRow(req.user, result.rows[0]) });
   } catch (err) {
     console.error('[Update Customer Error]', err.message);
     res.status(500).json({ status: 'error', message: `Server error: ${err.message}` });
@@ -896,7 +906,7 @@ exports.getCustomerStatement = async (req, res) => {
     if (custResult.rows.length === 0) {
       return res.status(404).json({ status: 'error', message: 'Customer not found' });
     }
-    const customer = custResult.rows[0];
+    const customer = await ownerPrivacy.applyToRow(req.user, custResult.rows[0]);
 
     // 2. Get all deals for this customer
     const dealsResult = await db.query(
@@ -1029,7 +1039,7 @@ exports.getCustomer360 = async (req, res) => {
     if (custResult.rows.length === 0) {
       return res.status(404).json({ status: 'error', message: 'Customer not found or unauthorized' });
     }
-    const customer = custResult.rows[0];
+    const customer = await ownerPrivacy.applyToRow(req.user, custResult.rows[0]);
 
     // 2. Parallel aggregation queries across all relevant modules
     const [
