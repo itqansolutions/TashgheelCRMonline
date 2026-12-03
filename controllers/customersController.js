@@ -739,6 +739,7 @@ exports.updateCustomer = async (req, res) => {
     // Owner phone privacy: a viewer who cannot see the number can neither overwrite it nor re-assign the record to gain it.
     if (!(await ownerPrivacy.canViewPhone(req.user, oldData))) {
       phone = oldData.phone;
+      entity_type = oldData.entity_type; // cannot un-mark an owner to expose the number
       const changed = (nv, ov) => nv !== undefined && nv !== null && String(nv) !== '' && String(nv) !== String(ov ?? '');
       if (changed(assigned_to, oldData.assigned_to) || changed(manager_id, oldData.manager_id)) {
         return res.status(403).json({ status: 'error', code: 'OWNER_PRIVACY', message: 'Not allowed to re-assign an owner whose number is hidden from you.', message_ar: 'مينفعش تغيّر مسؤول مالك رقمه مخفي عنك.' });

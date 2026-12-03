@@ -10,8 +10,8 @@ async function notify(tenantId, userIds, title, message, link) {
   for (const uid of userIds) {
     try {
       await db.query(
-        `INSERT INTO notifications (user_id, tenant_id, type, title, message, link) VALUES ($1, $2, 'info', $3, $4, $5)`,
-        [uid, tenantId, title, message, link]
+        `INSERT INTO system_notifications (tenant_id, user_id, type, title, message, link) VALUES ($1, $2, 'info', $3, $4, $5)`,
+        [String(tenantId), String(uid), title, message, link]
       );
     } catch (e) { console.warn('[SensitiveRequests] notify failed:', e.message); }
   }
