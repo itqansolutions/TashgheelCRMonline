@@ -20,6 +20,8 @@ app.use(cors({
 }));
 const { tracingMiddleware } = require('./src/infrastructure/observability/tracer');
 app.use(morgan('dev'));
+// Bulk Excel imports (up to 500 rows) exceed the default 100kb JSON limit (413). Raise it for those routes only.
+app.use(['/api/customers/bulk-import', '/api/re-units/bulk-import'], express.json({ limit: '5mb' }));
 app.use(express.json({
   verify: (req, res, buffer) => {
     // Meta signs the exact request body. Keep the raw bytes only for its
