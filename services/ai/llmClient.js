@@ -115,11 +115,13 @@ async function complete({ provider, model, apiKey, system, user }) {
             return parts.map(p => p.text || '').join('').trim();
         };
         // A busy model (429/5xx) should not fail the question: after short retries, try the fallback models once each.
-        const fallbacks = GEMINI_FALLBACKS.filter(m => m !== resolvedModel);
+        // A model name that does not exist (404, e.g. a typo set in the HUD) also falls back to real models instead of failing.
+        const fallbacks = [DEFAULT_MODELS.gemini, ...GEMINI_FALLBACKS].filter((m, i, arr) => m !== resolvedModel && arr.indexOf(m) === i);
         try {
             return await callModel(resolvedModel, fallbacks.length ? [1500, 3000] : undefined, fallbacks.length ? 40000 : TIMEOUT_MS);
         } catch (err) {
-            if (!TRANSIENT.includes(err.status) && !err.timeout) throw err;
+            const modelMissing = err.status === 404 && /not found|not supported/i.test(String(err.message || ''));
+            if (!TRANSIENT.includes(err.status) && !err.timeout && !modelMissing) throw err;
             for (const m of fallbacks) {
                 try { return await callModel(m, [], 25000); } catch (e2) { /* try next; keep the original error */ }
             }
