@@ -117,6 +117,8 @@ Output ONLY a single SELECT statement (WITH ... SELECT is allowed). Rules:
 - Use ISO dates. today means CURRENT_DATE.
 - If the question contains several separate asks (for example "top 5 employees AND total value of open deals"), output one SELECT per ask (max 3), separated by a line containing only: -----
   Each SELECT must be fully self-contained and return a small result. Never try to merge unrelated asks into one query.
+- Status/type values are tenant-specific and case-sensitive. Use the exact spellings listed under "Actual values stored"; always compare text statuses with LOWER(col) = LOWER('value'). Never guess a status value that is not listed.
+- "Available units" means re_units with status Available. "Follow-up" / "needs follow-up" means: open tasks that are due today or overdue (due_date <= CURRENT_DATE, status not done/completed), plus leads with no recent activity. Always include overdue items, not only today's.
 - If the question cannot be answered from these tables, output exactly: NO_SQL
 
 Available tables (with Arabic description):

@@ -53,6 +53,28 @@ const RE_TABLES = {
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const schemaCache = new Map(); // key: tenantId -> { text, tables, expiresAt }
 
+// Low-cardinality columns whose real stored values the model must see (spelling and case differ per tenant).
+const HINT_COLUMNS = [
+    ['re_units', 'status'], ['re_units', 'unit_type'], ['customers', 'status'], ['deals', 'status'],
+    ['tasks', 'status'], ['tasks', 'priority'], ['invoices', 'status'], ['re_contracts', 'status'],
+    ['re_installments', 'status'], ['activities', 'activity_type'],
+];
+
+async function getValueHints(db, tenantId, tables) {
+    const lines = [];
+    for (const [table, col] of HINT_COLUMNS) {
+        if (!tables.has(table)) continue;
+        try {
+            const r = await db.query(
+                `SELECT ${col}::text AS v, count(*)::int AS c FROM ${table} WHERE tenant_id = $1 AND ${col} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 12`,
+                [tenantId]
+            );
+            if (r.rows.length > 0 && r.rows.length < 12) lines.push(`${table}.${col}: ` + r.rows.map(x => `'${String(x.v).replace(/'/g, '')}'`).join(', '));
+        } catch { /* column missing in this deployment: skip */ }
+    }
+    return lines.join('\n');
+}
+
 /**
  * @returns {Promise<{text: string, tables: Set<string>}>}
  */
@@ -93,7 +115,9 @@ async function getSchemaDescription(db, tenantId, templateName) {
         parts.push(`${name} (${desc}): ${colText}`);
     }
 
-    const text = parts.join('\n');
+    let text = parts.join('\n');
+    const hints = await getValueHints(db, tenantId, tables);
+    if (hints) text += '\n\nActual values stored in this company\'s data (use these exact spellings; compare with LOWER(col) = LOWER(\'value\')):\n' + hints;
     schemaCache.set(tenantId, { text, tables, expiresAt: Date.now() + CACHE_TTL_MS });
     return { text, tables };
 }
