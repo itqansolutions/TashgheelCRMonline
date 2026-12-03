@@ -87,6 +87,16 @@ async function applyToRows(user, rows) {
   return out;
 }
 
+// Owners list: a limited viewer only sees owner records they may see (their own, their team's). Other owners are removed, not masked.
+async function filterOwnerRows(user, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  if (!rows.some(isOwnerRow)) return rows;
+  if (!(await isEnabled(user.tenant_id))) return rows;
+  const ctx = await getViewerContext(user);
+  if (ctx.approver) return rows;
+  return rows.filter(r => canSee(ctx, user, r));
+}
+
 async function applyToRow(user, row) {
   if (!row) return row;
   const r = await applyToRows(user, [row]);
@@ -210,4 +220,4 @@ async function applyToUnits(user, units) {
   }
 }
 
-module.exports = { applyToUnits, getViewerContext, canSee, maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };
+module.exports = { applyToUnits, getViewerContext, canSee, maskByCustomerId, maskConversations, isEnabled, applyToRows, filterOwnerRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };

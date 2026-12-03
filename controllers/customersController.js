@@ -278,7 +278,7 @@ exports.getCustomers = async (req, res) => {
 
   try {
     const result = await db.query(query, params);
-    res.json({ status: 'success', data: await ownerPrivacy.applyToRows(req.user, result.rows) });
+    res.json({ status: 'success', data: await ownerPrivacy.applyToRows(req.user, await ownerPrivacy.filterOwnerRows(req.user, result.rows)) });
   } catch (err) {
     console.error('[Customers API Error]', {
       error: err.message,
