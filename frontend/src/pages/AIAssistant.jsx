@@ -108,6 +108,28 @@ const RowsPreview = ({ rows }) => {
     );
 };
 
+const ViewTable = ({ view, rtl }) => {
+    if (!view || !view.rows || view.rows.length === 0) return null;
+    const more = view.total - view.shown;
+    return (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200" dir={rtl ? 'rtl' : 'ltr'}>
+            <table className="min-w-full text-[11px]">
+                <thead className="bg-slate-50">
+                    <tr>{view.columns.map((c, i) => <th key={i} className={`px-3 py-2 font-bold text-slate-500 ${rtl ? 'text-right' : 'text-left'}`}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                    {view.rows.map((r, i) => (
+                        <tr key={i} className="border-t border-slate-100">
+                            {r.map((c, j) => <td key={j} className="px-3 py-1.5 text-slate-700" dir="auto">{c}</td>)}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {more > 0 && <div className="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">{rtl ? `و ${more} كمان` : `and ${more} more`}</div>}
+        </div>
+    );
+};
+
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
 const DigestPanel = ({ s, lang, isRtl }) => {
@@ -243,6 +265,8 @@ const AIAssistant = () => {
                 rows: res.data.rows,
                 audit_id: res.data.audit_id,
                 tables: res.data.tables,
+                views: res.data.views,
+                lang: res.data.lang,
             }]);
             setStatus(prev => prev ? { ...prev, used_today: prev.used_today + 1, remaining: Math.max(0, prev.remaining - 1) } : prev);
         } catch (err) {
@@ -331,9 +355,11 @@ const AIAssistant = () => {
                                 : `bg-white border ${m.isError ? 'border-rose-200 text-rose-600' : 'border-slate-200 text-slate-700'} rounded-tr-sm`
                         }`}>
                             {m.isError && <AlertCircle size={14} className="inline ms-1 -mt-0.5" />}
-                            <span className="whitespace-pre-wrap">{m.text}</span>
+                            <span className="whitespace-pre-wrap block" dir={m.lang === 'en' ? 'ltr' : (m.lang === 'ar' ? 'rtl' : 'auto')}>{m.text}</span>
                             <ChartView chart={m.chart} />
-                            {(m.tables && m.tables.length > 0 ? m.tables : [m.rows]).map((tb, ti) => <RowsPreview key={ti} rows={tb} />)}
+                            {m.views
+                                ? m.views.map((v, vi) => <ViewTable key={vi} view={v} rtl={m.lang !== 'en'} />)
+                                : (m.tables && m.tables.length > 0 ? m.tables : [m.rows]).map((tb, ti) => <RowsPreview key={ti} rows={tb} />)}
                             {m.role === 'assistant' && !m.isError && <FeedbackBar m={m} s={s} />}
                         </div>
                     </div>

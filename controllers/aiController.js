@@ -108,6 +108,9 @@ async function getFeedbackExamples(tenantId, question) {
     } catch { return ''; }
 }
 
+const resultView = require('../services/ai/resultView');
+const ownerPrivacy = require('../services/ownerPhonePrivacyService');
+
 const SQL_SYSTEM = `You are a SQL generator for a multi-tenant CRM PostgreSQL database.
 Output ONLY a single SELECT statement (WITH ... SELECT is allowed). Rules:
 - One statement, SELECT only. Never INSERT/UPDATE/DELETE/DDL.
@@ -118,6 +121,8 @@ Output ONLY a single SELECT statement (WITH ... SELECT is allowed). Rules:
 - If the question contains several separate asks (for example "top 5 employees AND total value of open deals"), output one SELECT per ask (max 3), separated by a line containing only: -----
   Each SELECT must be fully self-contained and return a small result. Never try to merge unrelated asks into one query.
 - Status/type values are tenant-specific and case-sensitive. Use the exact spellings listed under "Actual values stored"; always compare text statuses with LOWER(col) = LOWER('value'). Never guess a status value that is not listed.
+- Never select phone numbers or emails unless the question explicitly asks for contact details. Prefer name, title, dates, status.
+- For "needs follow-up": list overdue open tasks first (priority urgent/high first, then oldest due_date), then leads that are stale (status lead, no activity for 7+ days, oldest first). Do NOT list recently created customers as follow-up. Use LIMIT 10 per query and also return a count.
 - "Available units" means re_units with status Available. "Follow-up" / "needs follow-up" means: open tasks that are due today or overdue (due_date <= CURRENT_DATE, status not done/completed), plus leads with no recent activity. Always include overdue items, not only today's.
 - If the question cannot be answered from these tables, output exactly: NO_SQL
 
@@ -128,6 +133,8 @@ const ANSWER_SYSTEM_AR = `You are a helpful CRM data assistant. Answer in Egypti
 You will receive the user's question and the SQL result rows as JSON.
 Respond with JSON only, no markdown fences:
 {"answer": string, "chart": {"type": "bar"|"line"|"pie", "title": string, "labels": string[], "values": number[]} | null}
+- Start with ONE clear summary sentence that carries the key number(s). Then at most 3 short bullet lines naming the top items. The interface already shows the table, so never paste or repeat the table.
+- Never show internal ids, column names, raw ISO dates (write dates like 01/12/2026), phone numbers or emails.
 - Add a chart only when it genuinely helps (comparisons, distributions, trends).
 - Format money with thousands separators. If the result is empty, say there is no matching data.`;
 
@@ -135,6 +142,8 @@ const ANSWER_SYSTEM_EN = `You are a helpful CRM data assistant. Answer in Englis
 You will receive the user's question and the SQL result rows as JSON.
 Respond with JSON only, no markdown fences:
 {"answer": string, "chart": {"type": "bar"|"line"|"pie", "title": string, "labels": string[], "values": number[]} | null}
+- Start with ONE clear summary sentence that carries the key number(s). Then at most 3 short bullet lines naming the top items. The interface already shows the table, so never paste or repeat the table.
+- Never show internal ids, column names, raw ISO dates (write dates like 01/12/2026), phone numbers or emails.
 - Add a chart only when it genuinely helps (comparisons, distributions, trends).
 - Format money with thousands separators. If the result is empty, say there is no matching data.`;
 
@@ -179,7 +188,8 @@ exports.ask = async (req, res) => {
 
     const tenantId = req.tenant_id;
     const userId = req.user.id;
-    const lang = req.body?.language === 'en' ? 'en' : 'ar';
+    // The reply language follows the question itself (Arabic question -> Arabic answer), not the page toggle.
+    const lang = resultView.detectLang(question, req.body?.language === 'en' ? 'en' : 'ar');
 
     try {
         const settings = await getSettings(tenantId);
@@ -267,8 +277,11 @@ exports.ask = async (req, res) => {
             const failMsg = lang === 'en' ? 'I could not build a working query for that, even after a retry. Try rephrasing the question.' : 'معرفتش أبني استعلام شغال للسؤال ده حتى بعد محاولة تانية. جرّب تعيد صياغته.';
             return res.json({ status: 'success', answer: failMsg, chart: null, rows: [], tables: [], sql: null });
         }
-        const sets = run.sets;
+        // Phone numbers: hidden from every answer when owner/keeper privacy is on (the AI runs company-wide), and always for non-admin viewers.
+        const maskPhones = req.user.role !== 'admin' || (await ownerPrivacy.isEnabled(tenantId));
+        const sets = run.sets.map(st => ({ ...st, rows: resultView.maskRows(st.rows, maskPhones) }));
         const rows = sets[0].rows;
+        const views = sets.map(st => resultView.buildView(st.rows, lang, 10));
 
         // Step 4: answer from the rows.
         let parsed = { answer: '', chart: null };
@@ -278,7 +291,7 @@ exports.ask = async (req, res) => {
                 model: settings.model,
                 apiKey,
                 system: (lang === 'en' ? ANSWER_SYSTEM_EN : ANSWER_SYSTEM_AR) + `\n- This company's currency is ${currency}. Every money amount is in ${currency}: always write amounts with ${currency} (never assume USD or a $ sign), and use ${currency} in chart titles.`,
-                user: `Question: ${question}\n` + sets.map((st, i) => `Result set ${i + 1} (${st.rows.length} rows):\n${JSON.stringify(trimRows(st.rows))}`).join('\n\n') + (sets.length > 1 ? '\n\nThe question had several asks; answer every one of them.' : ''),
+                user: `Question: ${question}\n` + sets.map((st, i) => `Result set ${i + 1} (${st.rows.length} rows; the table shown to the user has these columns and the first rows, the rest are summarized by count):\n${JSON.stringify(views[i] ? { columns: views[i].columns, rows: views[i].rows, total: views[i].total } : trimRows(st.rows))}`).join('\n\n') + (sets.length > 1 ? '\n\nThe question had several asks; answer every one of them.' : ''),
             });
             const cleaned = answerText.replace(/```(?:json)?\s*([\s\S]*?)```/i, '$1').trim();
             const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
@@ -299,6 +312,8 @@ exports.ask = async (req, res) => {
             audit_id: auditId,
             answer: String(parsed.answer || ''),
             chart,
+            lang,
+            views: views.filter(Boolean),
             rows: trimRows(rows).slice(0, 8),
             tables: sets.map(st => trimRows(st.rows).slice(0, 8)),
             sql: sqlText,
