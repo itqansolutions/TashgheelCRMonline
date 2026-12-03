@@ -11,6 +11,8 @@ const DEFAULT_MODELS = {
 };
 
 const TIMEOUT_MS = 45000;
+const TRANSIENT = [429, 500, 502, 503, 504];
+const GEMINI_FALLBACKS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
 async function postJsonOnce(url, { headers = {}, body }) {
     const controller = new AbortController();
@@ -42,8 +44,7 @@ async function postJsonOnce(url, { headers = {}, body }) {
 }
 
 // Retry transient provider failures (rate limit / overload) with short backoff.
-async function postJson(url, opts) {
-    const delays = [1500, 4000, 8000];
+async function postJson(url, opts, delays = [1500, 4000, 8000]) {
     for (let i = 0; ; i++) {
         try {
             return await postJsonOnce(url, opts);
@@ -95,19 +96,33 @@ async function complete({ provider, model, apiKey, system, user }) {
     }
 
     if (provider === 'gemini') {
-        const data = await postJson(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolvedModel)}:generateContent`,
-            {
-                headers: { 'x-goog-api-key': apiKey },
-                body: {
-                    systemInstruction: { parts: [{ text: system }] },
-                    contents: [{ role: 'user', parts: [{ text: user }] }],
-                    generationConfig: { temperature: 0, maxOutputTokens: 4096 },
+        const callModel = async (m, delays) => {
+            const data = await postJson(
+                `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+                {
+                    headers: { 'x-goog-api-key': apiKey },
+                    body: {
+                        systemInstruction: { parts: [{ text: system }] },
+                        contents: [{ role: 'user', parts: [{ text: user }] }],
+                        generationConfig: { temperature: 0, maxOutputTokens: 4096 },
+                    },
                 },
+                delays
+            );
+            const parts = data.candidates?.[0]?.content?.parts || [];
+            return parts.map(p => p.text || '').join('').trim();
+        };
+        // A busy model (429/5xx) should not fail the question: after short retries, try the fallback models once each.
+        const fallbacks = GEMINI_FALLBACKS.filter(m => m !== resolvedModel);
+        try {
+            return await callModel(resolvedModel, fallbacks.length ? [1500, 3000] : undefined);
+        } catch (err) {
+            if (!TRANSIENT.includes(err.status)) throw err;
+            for (const m of fallbacks) {
+                try { return await callModel(m, []); } catch (e2) { /* try next; keep the original error */ }
             }
-        );
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        return parts.map(p => p.text || '').join('').trim();
+            throw err;
+        }
     }
 
     throw new Error(`Unsupported AI provider: ${provider}`);
