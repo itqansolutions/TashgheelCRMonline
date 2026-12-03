@@ -133,6 +133,9 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
     '/my-tasks': '/tasks',
     '/my-customers': '/customers',
     '/my-units': '/units-registry',
+    // The permission picker saves Customers as /contacts/customers; the menu and route use /customers. Treat them as the same screen.
+    '/customers': '/contacts/customers',
+    '/contacts/customers': '/customers',
   };
 
   const canonicalPath = ROUTE_ALIASES[checkPath] || checkPath;
