@@ -9,6 +9,12 @@ const PROVIDERS = [
     { value: 'gemini', label: 'Gemini (Google)', defaultModel: 'gemini-3.8-flash' },
 ];
 
+const TIERS = {
+    starter: { daily_limit: 30, digest: false, alerts: false },
+    pro: { daily_limit: 150, digest: true, alerts: true },
+    business: { daily_limit: 500, digest: true, alerts: true },
+};
+
 const TenantAiSettingsModal = ({ tenant, onClose }) => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -19,6 +25,14 @@ const TenantAiSettingsModal = ({ tenant, onClose }) => {
     const [dailyLimit, setDailyLimit] = useState(50);
     const [enabled, setEnabled] = useState(false);
     const [usedToday, setUsedToday] = useState(0);
+    const [tier, setTier] = useState('starter');
+    const [digestOn, setDigestOn] = useState(false);
+    const [alertsOn, setAlertsOn] = useState(false);
+
+    const pickTier = (t) => {
+        setTier(t);
+        if (TIERS[t]) { setDailyLimit(TIERS[t].daily_limit); setDigestOn(TIERS[t].digest); setAlertsOn(TIERS[t].alerts); }
+    };
 
     useEffect(() => {
         (async () => {
@@ -31,6 +45,9 @@ const TenantAiSettingsModal = ({ tenant, onClose }) => {
                     setDailyLimit(s.daily_limit ?? 50);
                     setEnabled(!!s.enabled);
                     setHasKey(!!s.has_key);
+                    setTier(s.plan_tier || 'starter');
+                    setDigestOn(!!s.digest_enabled);
+                    setAlertsOn(!!s.alerts_enabled);
                 }
                 setUsedToday(res.data.used_today || 0);
             } catch (err) {
@@ -49,6 +66,9 @@ const TenantAiSettingsModal = ({ tenant, onClose }) => {
                 model: model.trim() || PROVIDERS.find(p => p.value === provider)?.defaultModel || '',
                 daily_limit: Number(dailyLimit),
                 enabled,
+                plan_tier: tier,
+                digest_enabled: digestOn,
+                alerts_enabled: alertsOn,
             };
             if (apiKey.trim()) payload.api_key = apiKey.trim();
             await api.put(`/admin/tenants/${tenant.id}/ai-settings`, payload);
@@ -89,6 +109,25 @@ const TenantAiSettingsModal = ({ tenant, onClose }) => {
                         </label>
 
                         <div>
+                            <label className="text-[11px] font-bold text-slate-500 mb-1 block">Plan tier</label>
+                            <select value={tier} onChange={e => pickTier(e.target.value)} data-testid="ai-tier-select"
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white outline-none focus:border-indigo-400">
+                                <option value="starter">Starter (30 q/day, chat only)</option>
+                                <option value="pro">Pro (150 q/day, digest + alerts)</option>
+                                <option value="business">Business (500 q/day, digest + alerts)</option>
+                                <option value="custom">Custom (set manually)</option>
+                            </select>
+                            <div className="flex gap-4 mt-2">
+                                <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                                    <input type="checkbox" checked={digestOn} onChange={e => { setDigestOn(e.target.checked); setTier('custom'); }} className="accent-indigo-600" data-testid="ai-digest-toggle" /> Digest
+                                </label>
+                                <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                                    <input type="checkbox" checked={alertsOn} onChange={e => { setAlertsOn(e.target.checked); setTier('custom'); }} className="accent-indigo-600" data-testid="ai-alerts-toggle" /> Smart alerts
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
                             <label className="text-[11px] font-bold text-slate-500 mb-1 block">Provider</label>
                             <select value={provider} onChange={e => setProvider(e.target.value)}
                                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white outline-none focus:border-indigo-400">
@@ -119,7 +158,7 @@ const TenantAiSettingsModal = ({ tenant, onClose }) => {
 
                         <div>
                             <label className="text-[11px] font-bold text-slate-500 mb-1 block">Daily question limit (used today: {usedToday})</label>
-                            <input type="number" min="1" max="1000" value={dailyLimit} onChange={e => setDailyLimit(e.target.value)}
+                            <input type="number" min="1" max="1000" value={dailyLimit} onChange={e => { setDailyLimit(e.target.value); setTier('custom'); }}
                                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400" dir="ltr" />
                         </div>
 

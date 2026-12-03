@@ -6,13 +6,14 @@
 const db = require('../config/db');
 const { encrypt } = require('../utils/encryption');
 
+const { TIERS, TIER_NAMES } = require('../services/ai/aiPlans');
 const PROVIDERS = ['anthropic', 'openai', 'gemini'];
 
 exports.getSettings = async (req, res) => {
     try {
         const { tenant_id } = req.params;
         const [settingsRes, usageRes] = await Promise.all([
-            db.query('SELECT provider, model, daily_limit, enabled, api_key_encrypted, updated_at FROM tenant_ai_settings WHERE tenant_id = $1', [tenant_id]),
+            db.query('SELECT provider, model, daily_limit, enabled, api_key_encrypted, updated_at, plan_tier, digest_enabled, alerts_enabled FROM tenant_ai_settings WHERE tenant_id = $1', [tenant_id]),
             db.query(`SELECT count(*)::int AS c FROM ai_audit_log WHERE tenant_id = $1 AND created_at >= date_trunc('day', NOW())`, [tenant_id]),
         ]);
         const s = settingsRes.rows[0];
@@ -24,6 +25,9 @@ exports.getSettings = async (req, res) => {
                 daily_limit: s.daily_limit,
                 enabled: s.enabled,
                 has_key: !!s.api_key_encrypted,
+                plan_tier: s.plan_tier,
+                digest_enabled: s.digest_enabled,
+                alerts_enabled: s.alerts_enabled,
                 updated_at: s.updated_at,
             } : null,
             used_today: usageRes.rows[0].c,
@@ -37,7 +41,10 @@ exports.getSettings = async (req, res) => {
 exports.putSettings = async (req, res) => {
     try {
         const { tenant_id } = req.params;
-        const { provider, model, daily_limit, enabled, api_key } = req.body || {};
+        const { provider, model, daily_limit, enabled, api_key, plan_tier, digest_enabled, alerts_enabled } = req.body || {};
+        if (plan_tier !== undefined && !TIER_NAMES.includes(plan_tier)) {
+            return res.status(400).json({ status: 'error', message: `plan_tier must be one of: ${TIER_NAMES.join(', ')}` });
+        }
 
         if (provider !== undefined && !PROVIDERS.includes(provider)) {
             return res.status(400).json({ status: 'error', message: `provider must be one of: ${PROVIDERS.join(', ')}` });
@@ -60,16 +67,19 @@ exports.putSettings = async (req, res) => {
         const encryptedKey = api_key && String(api_key).trim() !== '' ? encrypt(String(api_key).trim()) : null;
 
         await db.query(
-            `INSERT INTO tenant_ai_settings (tenant_id, provider, model, daily_limit, enabled, api_key_encrypted)
-             VALUES ($1, COALESCE($2, 'anthropic'), COALESCE($3, ''), COALESCE($4, 50), COALESCE($5, false), $6)
+            `INSERT INTO tenant_ai_settings (tenant_id, provider, model, daily_limit, enabled, api_key_encrypted, plan_tier, digest_enabled, alerts_enabled)
+             VALUES ($1, COALESCE($2, 'anthropic'), COALESCE($3, ''), COALESCE($4, 50), COALESCE($5, false), $6, COALESCE($7, 'starter'), COALESCE($8, false), COALESCE($9, false))
              ON CONFLICT (tenant_id) DO UPDATE SET
                provider = COALESCE($2, tenant_ai_settings.provider),
                model = COALESCE($3, tenant_ai_settings.model),
                daily_limit = COALESCE($4, tenant_ai_settings.daily_limit),
                enabled = COALESCE($5, tenant_ai_settings.enabled),
                api_key_encrypted = COALESCE($6, tenant_ai_settings.api_key_encrypted),
+               plan_tier = COALESCE($7, tenant_ai_settings.plan_tier),
+               digest_enabled = COALESCE($8, tenant_ai_settings.digest_enabled),
+               alerts_enabled = COALESCE($9, tenant_ai_settings.alerts_enabled),
                updated_at = NOW()`,
-            [tenant_id, provider ?? null, model !== undefined ? String(model) : null, daily_limit ?? null, enabled ?? null, encryptedKey]
+            [tenant_id, provider ?? null, model !== undefined ? String(model) : null, daily_limit ?? null, enabled ?? null, encryptedKey, plan_tier ?? null, typeof digest_enabled === 'boolean' ? digest_enabled : null, typeof alerts_enabled === 'boolean' ? alerts_enabled : null]
         );
 
         res.json({ status: 'success', message: 'AI settings saved.' });

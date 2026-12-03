@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bot, Send, Sparkles, AlertCircle, Loader2, Languages } from 'lucide-react';
+import { Bot, Send, Sparkles, AlertCircle, Loader2, Languages, ThumbsUp, ThumbsDown, RefreshCw, Newspaper, BellRing } from 'lucide-react';
 import { Chart, registerables } from 'chart.js';
 import { Bar, Line, Pie } from 'react-chartjs-2';
 import api from '../services/api';
@@ -16,6 +16,11 @@ const STR = {
         placeholder: 'اكتب سؤالك هنا...',
         thinking: 'بفكر في بياناتك...',
         genericError: 'حصل خطأ، جرّب تاني.',
+        tabChat: 'المحادثة', tabDigest: 'الملخص', tabAlerts: 'التنبيهات',
+        daily: 'يومي', weekly: 'أسبوعي', generate: 'حدّث الملخص دلوقتي', noDigest: 'لسه مفيش ملخص. دوس "حدّث الملخص".',
+        noAlerts: 'مفيش تنبيهات دلوقتي. كل حاجة تمام.', stats: 'الأرقام', newLeads: 'ليدز جديدة', won: 'صفقات اتقفلت', lost: 'صفقات خسرانة', wonValue: 'قيمة المقفول', openDeals: 'صفقات مفتوحة', openValue: 'قيمة المفتوح', overdue: 'مهام متأخرة', contracts: 'عقود جديدة',
+        capNote: 'الملخص النصي اتخطى (الحد اليومي خلص). الأرقام متاحة.', llmNote: 'تعذّر كتابة الملخص النصي. الأرقام متاحة.',
+        fbWrong: 'الإجابة غلط؟ اكتب التصحيح (اختياري)', fbSend: 'ابعت', fbThanks: 'شكرا، اتسجّل.',
         disabledTitle: 'المساعد الذكي غير مفعّل بعد',
         disabledBody: 'لم يتم تفعيل الذكاء الاصطناعي لهذه الشركة. يتم التفعيل من إدارة المنصة (HUD) مع مفتاح API خاص بشركتك.',
         suggestions: [
@@ -35,6 +40,11 @@ const STR = {
         placeholder: 'Type your question...',
         thinking: 'Thinking through your data...',
         genericError: 'Something went wrong, try again.',
+        tabChat: 'Chat', tabDigest: 'Digest', tabAlerts: 'Alerts',
+        daily: 'Daily', weekly: 'Weekly', generate: 'Refresh digest now', noDigest: 'No digest yet. Press "Refresh digest".',
+        noAlerts: 'No alerts right now. All good.', stats: 'Numbers', newLeads: 'New leads', won: 'Deals won', lost: 'Deals lost', wonValue: 'Won value', openDeals: 'Open deals', openValue: 'Open value', overdue: 'Overdue tasks', contracts: 'New contracts',
+        capNote: 'Text summary skipped (daily cap reached). Numbers are available.', llmNote: 'Could not write the text summary. Numbers are available.',
+        fbWrong: 'Wrong answer? Write the correction (optional)', fbSend: 'Send', fbThanks: 'Thanks, saved.',
         disabledTitle: 'AI Assistant is not enabled yet',
         disabledBody: 'AI is not enabled for this company. It is activated from the platform admin (HUD) with your own API key.',
         suggestions: [
@@ -98,6 +108,103 @@ const RowsPreview = ({ rows }) => {
     );
 };
 
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+
+const DigestPanel = ({ s, lang, isRtl }) => {
+    const [period, setPeriod] = useState('daily');
+    const [digest, setDigest] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    useEffect(() => {
+        setLoading(true);
+        api.get('/ai/digest', { params: { period } }).then(r => setDigest(r.data.digest)).catch(() => setDigest(null)).finally(() => setLoading(false));
+    }, [period]);
+    const generate = async () => {
+        setBusy(true); setErr('');
+        try { const r = await api.post('/ai/digest/generate', { period }); setDigest(r.data.digest); }
+        catch (e) { setErr(e.response?.data?.message || s.genericError); }
+        finally { setBusy(false); }
+    };
+    const c = digest?.content;
+    const st = c?.stats;
+    const cur = c?.currency || '';
+    const cells = st ? [
+        [s.newLeads, st.new_leads], [s.won, st.deals_won], [s.lost, st.deals_lost], [`${s.wonValue} (${cur})`, fmt(st.won_value)],
+        [s.openDeals, st.open_deals], [`${s.openValue} (${cur})`, fmt(st.open_value)], [s.overdue, st.overdue_tasks],
+        ...(st.new_contracts !== undefined ? [[s.contracts, st.new_contracts]] : []),
+    ] : [];
+    return (
+        <div className="flex-1 overflow-y-auto pb-4" data-testid="ai-digest-panel">
+            <div className="flex items-center gap-2 mb-3">
+                {['daily', 'weekly'].map(p => (
+                    <button key={p} onClick={() => setPeriod(p)} className={`text-xs font-bold rounded-full px-3 py-1.5 border ${period === p ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200'}`}>{s[p]}</button>
+                ))}
+                <button onClick={generate} disabled={busy} className="ms-auto flex items-center gap-1.5 text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-full px-3 py-1.5 disabled:opacity-50" data-testid="ai-digest-generate">
+                    {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{s.generate}
+                </button>
+            </div>
+            {err && <p className="text-xs text-rose-600 mb-2">{err}</p>}
+            {loading ? <Loader2 className="animate-spin text-slate-400" /> : !c ? <p className="text-sm text-slate-400">{s.noDigest}</p> : (
+                <div className="space-y-3">
+                    <div className="text-[11px] text-slate-400">{digest.period_start} · {new Date(c.generated_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US')}</div>
+                    {(c.narrative?.[lang]) ? <div className="bg-white border border-slate-200 rounded-2xl p-4 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed" data-testid="ai-digest-narrative">{c.narrative[lang]}</div>
+                        : <p className="text-xs text-amber-600">{c.note === 'cap_exceeded' ? s.capNote : s.llmNote}</p>}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {cells.map(([k, v]) => (
+                            <div key={k} className="bg-white border border-slate-200 rounded-xl p-3"><div className="text-[10px] text-slate-400 font-bold">{k}</div><div className="text-lg font-black text-slate-800" dir="ltr">{v}</div></div>
+                        ))}
+                    </div>
+                    {c.alerts?.length > 0 && <div className="space-y-1.5">{c.alerts.map(a => (
+                        <div key={a.type} className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2">{lang === 'ar' ? a.title_ar : a.title_en}</div>))}</div>}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const AlertsPanel = ({ s, lang }) => {
+    const [alerts, setAlerts] = useState(null);
+    useEffect(() => { api.get('/ai/alerts').then(r => setAlerts(r.data.alerts)).catch(() => setAlerts([])); }, []);
+    if (!alerts) return <Loader2 className="animate-spin text-slate-400" />;
+    if (alerts.length === 0) return <p className="text-sm text-slate-500" data-testid="ai-alerts-empty">{s.noAlerts}</p>;
+    return (
+        <div className="flex-1 overflow-y-auto space-y-2 pb-4" data-testid="ai-alerts-panel">
+            {alerts.map(a => (
+                <div key={a.type} className={`rounded-2xl border p-3.5 ${a.severity === 'high' ? 'bg-rose-50 border-rose-200' : 'bg-amber-50 border-amber-200'}`}>
+                    <div className="text-sm font-bold text-slate-800">{lang === 'ar' ? a.title_ar : a.title_en}</div>
+                    {a.items?.length > 0 && <ul className="mt-1.5 text-xs text-slate-600 list-disc ps-5" dir="auto">{a.items.map((it, i) => <li key={i}>{it}</li>)}</ul>}
+                </div>
+            ))}
+        </div>
+    );
+};
+
+const FeedbackBar = ({ m, s, onSent }) => {
+    const [state, setState] = useState(m.feedback || null);
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState('');
+    if (!m.audit_id) return null;
+    const send = async (rating, correction) => {
+        try { await api.post('/ai/feedback', { audit_id: m.audit_id, rating, correction }); setState(rating); setOpen(false); onSent && onSent(); } catch { /* ignore */ }
+    };
+    return (
+        <div className="mt-2 pt-2 border-t border-slate-100 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+                <button onClick={() => send('up')} className={`p-1 rounded ${state === 'up' ? 'text-emerald-600' : 'text-slate-300 hover:text-emerald-500'}`} data-testid="ai-thumb-up"><ThumbsUp size={14} /></button>
+                <button onClick={() => setOpen(o => !o)} className={`p-1 rounded ${state === 'down' ? 'text-rose-600' : 'text-slate-300 hover:text-rose-500'}`} data-testid="ai-thumb-down"><ThumbsDown size={14} /></button>
+                {state && <span className="text-[10px] text-slate-400">{s.fbThanks}</span>}
+            </div>
+            {open && (
+                <div className="flex gap-2">
+                    <input value={note} onChange={e => setNote(e.target.value)} placeholder={s.fbWrong} className="flex-1 text-xs border border-slate-200 rounded-lg px-2 py-1.5 outline-none" data-testid="ai-correction-input" />
+                    <button onClick={() => send('down', note)} className="text-xs font-bold bg-rose-600 text-white rounded-lg px-3" data-testid="ai-correction-send">{s.fbSend}</button>
+                </div>
+            )}
+        </div>
+    );
+};
+
 const AIAssistant = () => {
     const { lang: appLang } = useLanguage();
     // Local assistant language: the user picks which language the assistant
@@ -111,6 +218,7 @@ const AIAssistant = () => {
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const bottomRef = useRef(null);
+    const [tab, setTab] = useState('chat');
 
     useEffect(() => {
         api.get('/ai/status').then(r => setStatus(r.data)).catch(() => setStatus({ enabled: false, configured: false }));
@@ -133,6 +241,7 @@ const AIAssistant = () => {
                 text: res.data.answer,
                 chart: res.data.chart,
                 rows: res.data.rows,
+                audit_id: res.data.audit_id,
                 tables: res.data.tables,
             }]);
             setStatus(prev => prev ? { ...prev, used_today: prev.used_today + 1, remaining: Math.max(0, prev.remaining - 1) } : prev);
@@ -189,12 +298,22 @@ const AIAssistant = () => {
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-4 pb-4">
+            {(status?.features?.digest || status?.features?.alerts) && (
+                <div className="flex items-center gap-2 mb-3" data-testid="ai-tabs">
+                    <button onClick={() => setTab('chat')} className={`text-xs font-bold rounded-full px-3.5 py-1.5 border ${tab === 'chat' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200'}`}>{s.tabChat}</button>
+                    {status.features.digest && <button onClick={() => setTab('digest')} className={`flex items-center gap-1 text-xs font-bold rounded-full px-3.5 py-1.5 border ${tab === 'digest' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200'}`} data-testid="ai-tab-digest"><Newspaper size={12} />{s.tabDigest}</button>}
+                    {status.features.alerts && <button onClick={() => setTab('alerts')} className={`flex items-center gap-1 text-xs font-bold rounded-full px-3.5 py-1.5 border ${tab === 'alerts' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200'}`} data-testid="ai-tab-alerts"><BellRing size={12} />{s.tabAlerts}</button>}
+                </div>
+            )}
+            {tab === 'digest' && <DigestPanel s={s} lang={lang} isRtl={isRtl} />}
+            {tab === 'alerts' && <AlertsPanel s={s} lang={lang} />}
+
+            {tab === 'chat' && <><div className="flex-1 overflow-y-auto space-y-4 pb-4">
                 {messages.length === 0 && (
                     <div className="mt-6">
                         <p className="text-sm text-slate-500 mb-3 font-bold">{s.tryAsking}</p>
                         <div className="flex flex-wrap gap-2">
-                            {s.suggestions.map(q => (
+                            {(status?.suggestions?.[lang] || s.suggestions).map(q => (
                                 <button key={q} onClick={() => ask(q)}
                                     className="text-xs bg-white border border-indigo-100 text-indigo-700 rounded-full px-3.5 py-2 hover:bg-indigo-50 hover:border-indigo-300 transition-colors shadow-2xs">
                                     {q}
@@ -215,6 +334,7 @@ const AIAssistant = () => {
                             <span className="whitespace-pre-wrap">{m.text}</span>
                             <ChartView chart={m.chart} />
                             {(m.tables && m.tables.length > 0 ? m.tables : [m.rows]).map((tb, ti) => <RowsPreview key={ti} rows={tb} />)}
+                            {m.role === 'assistant' && !m.isError && <FeedbackBar m={m} s={s} />}
                         </div>
                     </div>
                 ))}
@@ -245,7 +365,7 @@ const AIAssistant = () => {
                     data-testid="ai-send-button">
                     <Send size={17} className={isRtl ? '-scale-x-100' : ''} />
                 </button>
-            </div>
+            </div></>}
         </div>
     );
 };

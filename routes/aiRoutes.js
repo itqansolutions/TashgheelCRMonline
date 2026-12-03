@@ -16,5 +16,9 @@ router.use(adminOnly);
 
 router.get('/status', ctrl.getStatus);
 router.post('/ask', ctrl.ask);
+router.get('/alerts', ctrl.getAlerts);
+router.get('/digest', ctrl.getDigest);
+router.post('/digest/generate', ctrl.generateDigestNow);
+router.post('/feedback', ctrl.submitFeedback);
 
 module.exports = router;

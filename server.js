@@ -352,6 +352,7 @@ const startup = startServing({
   startWorkers: async () => {
     require('./src/infrastructure/events/OutboxService').startOutboxPoller(10000);
     require('./services/notificationWorkerService').startWorker(5000);
+    require('./services/ai/aiInsights').startDigestScanner(60);
     startReservationScanner(10);
     require('./services/contractExpiryService').startContractExpiryScanner(60);
     require('./services/rentalOccupancyService').startRentalAlertScanner(15);
