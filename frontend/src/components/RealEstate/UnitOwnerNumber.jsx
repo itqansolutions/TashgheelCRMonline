@@ -6,9 +6,13 @@ import api from '../../services/api';
 // (POST /sensitive-requests, /sensitive-requests/:id/reveal). Shows nothing when the backend sends no vendor_phone fields.
 const pill = (c) => ({ fontSize: 11, fontWeight: 700, color: c.fg, background: c.bg, border: `1px solid ${c.bd}`, borderRadius: 999, padding: '2px 10px', cursor: 'pointer' });
 
-export default function UnitOwnerNumber({ unit, isRTL, onChanged }) {
+export default function UnitOwnerNumber({ unit: rawUnit, isRTL, onChanged, who = 'owner' }) {
   const [state, setState] = useState(null); // local override: { st, id }
   const [shown, setShown] = useState(null);
+  // who='keeper' reads the keeper_* fields of the unit through the same component (same request / approve / reveal flow).
+  const unit = !rawUnit ? rawUnit : (who === 'keeper'
+    ? { vendor_id: rawUnit.keeper_id, vendor_phone: rawUnit.keeper_phone, vendor_phone_hidden: rawUnit.keeper_phone_hidden, my_number_request: rawUnit.keeper_my_number_request, my_number_request_id: rawUnit.keeper_my_number_request_id }
+    : rawUnit);
   if (!unit || !unit.vendor_id) return null;
   if (!unit.vendor_phone_hidden) {
     return unit.vendor_phone ? <span className="num-en" dir="ltr" style={{ fontWeight: 700, marginInlineStart: 6 }}>{unit.vendor_phone}</span> : null;
@@ -54,7 +58,7 @@ export default function UnitOwnerNumber({ unit, isRTL, onChanged }) {
       {shown && (
         <div onClick={(e) => { stop(e); setShown(null); }} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div onClick={stop} style={{ background: '#fff', borderRadius: 14, padding: '24px 28px', minWidth: 280, textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.25)' }}>
-            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 6 }}>{isRTL ? 'رقم المالك (يظهر مرة واحدة)' : 'Owner number (shown once)'}</div>
+            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 6 }}>{who === 'keeper' ? (isRTL ? 'رقم الكيبر (يظهر مرة واحدة)' : 'Keeper number (shown once)') : (isRTL ? 'رقم المالك (يظهر مرة واحدة)' : 'Owner number (shown once)')}</div>
             <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 8 }}>{shown.name}</div>
             <div className="num-en" dir="ltr" style={{ fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>{shown.phone || '—'}</div>
             <button type="button" onClick={() => setShown(null)} style={{ marginTop: 16, padding: '8px 22px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>{isRTL ? 'إغلاق' : 'Close'}</button>

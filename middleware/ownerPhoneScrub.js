@@ -23,7 +23,7 @@ async function hiddenTails(user) {
       if (!ctx.approver) {
         const r = await db.query(
           `SELECT id, phone, entity_type, assigned_to, manager_id FROM customers
-            WHERE tenant_id::text = $1::text AND LOWER(COALESCE(entity_type,'')) IN ('vendor','both')
+            WHERE tenant_id::text = $1::text AND LOWER(COALESCE(entity_type,'')) IN ('vendor','both','keeper')
               AND COALESCE(phone,'') <> ''`,
           [String(user.tenant_id)]
         );

@@ -195,11 +195,12 @@ exports.createUnit = async (req, res) => {
     const {
         name, project_name, unit_number, type, floor, area_sqm, price,
         vendor_id, assigned_to, responsible_person_id, transaction_type, rooms, location,
-        developer_id, project_id, phase_id, building_id
+        developer_id, project_id, phase_id, building_id, keeper_id
     } = req.body;
 
     const tenant_id = String(req.user.tenant_id);
     const branch_id = req.branchId || req.user?.branch_id || null;
+    const cleanKeeperId = (keeper_id !== undefined && keeper_id !== null && String(keeper_id).trim() !== '' && String(keeper_id) !== 'null') ? String(keeper_id).trim() : null;
 
     if (price !== undefined && price !== null && price !== '' && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
         return res.status(400).json({ status: 'error', code: 'INVALID_PRICE', message: 'Price must be a non-negative number.' });
@@ -237,16 +238,16 @@ exports.createUnit = async (req, res) => {
     const insertParams = [
         tenant_id, branch_id, name, finalProjectName || null, unit_number, type, floor, area_sqm, price,
         cleanVendorId, cleanAssignedTo, cleanResponsibleId, transaction_type || 'sale', rooms || 0, location,
-        cleanDevId, cleanProjId, cleanPhaseId, cleanBldId
+        cleanDevId, cleanProjId, cleanPhaseId, cleanBldId, cleanKeeperId
     ];
 
     const insertSql = `
         INSERT INTO re_units (
             tenant_id, branch_id, name, project_name, unit_number, type, floor, area_sqm, price,
             vendor_id, assigned_to, responsible_person_id, transaction_type, rooms, location, status,
-            developer_id, project_id, phase_id, building_id
+            developer_id, project_id, phase_id, building_id, keeper_id
         )
-        VALUES ($1::text, $2::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'Available', $16, $17, $18, $19)
+        VALUES ($1::text, $2::text, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'Available', $16, $17, $18, $19, $20)
         RETURNING *
     `;
 
@@ -597,10 +598,10 @@ exports.updateUnit = async (req, res) => {
         'name', 'project_name', 'unit_number', 'type', 'floor',
         'area_sqm', 'price', 'vendor_id', 'assigned_to',
         'responsible_person_id', 'transaction_type', 'rooms', 'location',
-        'developer_id', 'project_id', 'phase_id', 'building_id', 'assigned_team_id'
+        'developer_id', 'project_id', 'phase_id', 'building_id', 'assigned_team_id', 'keeper_id'
     ];
 
-    const fkFields = ['vendor_id', 'assigned_to', 'responsible_person_id', 'developer_id', 'project_id', 'phase_id', 'building_id', 'assigned_team_id'];
+    const fkFields = ['keeper_id', 'vendor_id', 'assigned_to', 'responsible_person_id', 'developer_id', 'project_id', 'phase_id', 'building_id', 'assigned_team_id'];
 
     const setClauses = [];
     const values = [];
@@ -1313,6 +1314,12 @@ exports.getUnitOverview = async (req, res) => {
                     vendor_phone_hidden: unit.vendor_phone_hidden,
                     my_number_request: unit.my_number_request,
                     my_number_request_id: unit.my_number_request_id,
+                    keeper_id: unit.keeper_id,
+                    keeper_name: unit.keeper_name,
+                    keeper_phone: unit.keeper_phone,
+                    keeper_phone_hidden: unit.keeper_phone_hidden,
+                    keeper_my_number_request: unit.keeper_my_number_request,
+                    keeper_my_number_request_id: unit.keeper_my_number_request_id,
                     pf_external_listing_id: unit.pf_external_listing_id || null,
                     pf_reference_code: unit.pf_reference_code || null,
                     pf_publication_status: unit.pf_publication_status || null,

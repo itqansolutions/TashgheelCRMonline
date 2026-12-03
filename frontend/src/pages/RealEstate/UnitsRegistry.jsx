@@ -276,6 +276,7 @@ const UnitsRegistry = () => {
     });
 
     const vendors = safeArray(customers).filter(c => c.entity_type === 'vendor' || c.entity_type === 'both');
+    const keepers = safeArray(customers).filter(c => c.entity_type === 'keeper');
 
     const fetchHierarchy = async () => {
         const ticket=++hierarchyRequest.current;setHierarchyError(false);
@@ -1052,6 +1053,17 @@ const UnitsRegistry = () => {
         }
     };
 
+    const handleSetKeeper = async (unitId, keeperId) => {
+        try {
+            await api.put(`/re-units/${unitId}`, { keeper_id: keeperId || null });
+            toast.success(isRTL ? 'تم حفظ الكيبر' : 'Keeper saved');
+            fetchUnits();
+            setSelectedUnit(prev => ({ ...prev, keeper_id: keeperId || null, keeper_name: (keepers || []).find(k => String(k.id) === String(keeperId))?.name || null, keeper_phone: null, keeper_phone_hidden: false, keeper_my_number_request: null, keeper_my_number_request_id: null }));
+        } catch (err) {
+            toast.error(err.response?.data?.message || (isRTL ? 'تعذر حفظ الكيبر' : 'Could not save the keeper'));
+        }
+    };
+
     const handleSetResponsible = async (unitId, userId) => {
         try {
             await api.put(`/re-units/${unitId}`, { responsible_person_id: userId || null });
@@ -1462,6 +1474,12 @@ const UnitsRegistry = () => {
                                                     <UnitOwnerNumber unit={u} isRTL={isRTL} />
                                                 </div>
                                             )}
+                                            {u.keeper_name && (
+                                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, marginTop: '2px' }}>
+                                                    {isRTL ? 'الكيبر: ' : 'Keeper: '}{u.keeper_name}
+                                                    <UnitOwnerNumber unit={u} isRTL={isRTL} who="keeper" />
+                                                </div>
+                                            )}
                                         </td>
                                         <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>{u.project_name || '—'}</td>
                                         <td style={{ padding: '14px 16px', fontSize: '13px', fontWeight: 700 }}>{u.type}</td>
@@ -1644,6 +1662,13 @@ const UnitsRegistry = () => {
                                     <select className="ap-input" value={formData.vendor_id} onChange={e => setFormData({...formData, vendor_id: e.target.value})}>
                                         <option value="">{t('realEstate.unitsRegistry.optIndependentVendor')}</option>
                                         {(vendors || []).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                    </select>
+                                </div>
+                                <div className="ap-form-group">
+                                    <label className="ap-label">{isRTL ? 'الكيبر' : 'Keeper'}</label>
+                                    <select className="ap-input" value={formData.keeper_id || ''} onChange={e => setFormData({...formData, keeper_id: e.target.value})}>
+                                        <option value="">{isRTL ? '-- بدون كيبر --' : '-- No keeper --'}</option>
+                                        {(keepers || []).map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
                                     </select>
                                 </div>
 
@@ -1889,6 +1914,17 @@ const UnitsRegistry = () => {
                                                 {selectedUnit.building_name ? ` • ${selectedUnit.building_name}` : ''}
                                                 {selectedUnit.vendor_name ? ` • ${isRTL ? 'المالك' : 'Owner'}: ${selectedUnit.vendor_name}` : ''}
                                                 {selectedUnit.vendor_name ? <UnitOwnerNumber unit={selectedUnit} isRTL={isRTL} /> : null}
+                                                {selectedUnit.keeper_name ? ` • ${isRTL ? 'الكيبر' : 'Keeper'}: ${selectedUnit.keeper_name}` : ''}
+                                                {selectedUnit.keeper_name ? <UnitOwnerNumber unit={selectedUnit} isRTL={isRTL} who="keeper" /> : null}
+                                                <select
+                                                    value={selectedUnit.keeper_id || ''}
+                                                    onChange={e => handleSetKeeper(selectedUnit.id, e.target.value)}
+                                                    title={isRTL ? 'الكيبر' : 'Keeper'}
+                                                    style={{ marginInlineStart: 8, fontSize: '11px', maxWidth: '150px', border: '1px solid var(--border)', borderRadius: '4px', background: 'white' }}
+                                                >
+                                                    <option value="">{isRTL ? '-- بدون كيبر --' : '-- No keeper --'}</option>
+                                                    {(keepers || []).map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
+                                                </select>
                                             </div>
                                             <h2 style={{ fontSize: '22px', margin: 0, fontWeight: 900, color: 'var(--text-main)', wordBreak: 'break-word', overflowWrap: 'anywhere', lineHeight: 1.3 }}>
                                                 {selectedUnit.name || (String(selectedUnit.unit_number).length > 15 ? selectedUnit.unit_number : t('realEstate.unitsRegistry.unitPrefix', { number: selectedUnit.unit_number }))}
