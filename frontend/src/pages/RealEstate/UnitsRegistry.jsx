@@ -1923,6 +1923,9 @@ const UnitsRegistry = () => {
                                                     style={{ marginInlineStart: 8, fontSize: '11px', maxWidth: '150px', border: '1px solid var(--border)', borderRadius: '4px', background: 'white' }}
                                                 >
                                                     <option value="">{isRTL ? '-- بدون كيبر --' : '-- No keeper --'}</option>
+                                                    {selectedUnit.keeper_id && !(keepers || []).some(k => String(k.id) === String(selectedUnit.keeper_id)) && (
+                                                        <option value={selectedUnit.keeper_id}>{selectedUnit.keeper_name || selectedUnit.keeper_id}</option>
+                                                    )}
                                                     {(keepers || []).map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
                                                 </select>
                                             </div>
