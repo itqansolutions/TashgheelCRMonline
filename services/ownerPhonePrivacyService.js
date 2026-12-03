@@ -180,4 +180,34 @@ async function maskConversations(user, rows) {
   }
 }
 
-module.exports = { getViewerContext, canSee, maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };
+
+// Unit screens: expose the owner phone (visible or masked + request state) only when the tenant has the privacy flag on.
+async function applyToUnits(user, units) {
+  try {
+    if (!Array.isArray(units) || !units.length || !user) return units;
+    if (!(await isEnabled(user.tenant_id))) return units;
+    const ids = [...new Set(units.map(u => u && u.vendor_id).filter(v => v !== null && v !== undefined && v !== '').map(String))];
+    if (!ids.length) return units;
+    const q = await db.query(
+      `SELECT id, phone, entity_type, assigned_to, manager_id FROM customers
+        WHERE tenant_id::text = $1::text AND id::text = ANY($2::text[])`,
+      [String(user.tenant_id), ids]
+    );
+    const masked = await applyToRows(user, q.rows.map(r => ({ ...r })));
+    const byId = new Map(masked.map(r => [String(r.id), r]));
+    units.forEach(u => {
+      const r = u && u.vendor_id != null ? byId.get(String(u.vendor_id)) : null;
+      if (!r) return;
+      u.vendor_phone = r.phone || null;
+      u.vendor_phone_hidden = !!r.phone_hidden;
+      u.my_number_request = r.my_number_request || null;
+      u.my_number_request_id = r.my_number_request_id || null;
+    });
+    return units;
+  } catch (e) {
+    console.warn('[ownerPrivacy applyToUnits]', e.message);
+    return units;
+  }
+}
+
+module.exports = { applyToUnits, getViewerContext, canSee, maskByCustomerId, maskConversations, isEnabled, applyToRows, applyToRow, canViewPhone, getApprovers, isApprover, isOwnerRow };

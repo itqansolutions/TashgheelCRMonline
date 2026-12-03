@@ -1,4 +1,5 @@
 import UnitPricingPanel from './UnitPricingPanel';
+import UnitOwnerNumber from '../../components/RealEstate/UnitOwnerNumber';
 import Modal from '../../components/Common/Modal';
 import React, { useState, useEffect, useRef } from 'react';
 import StoredUnitPhoto from '../../components/RealEstate/StoredUnitPhoto';
@@ -1458,6 +1459,7 @@ const UnitsRegistry = () => {
                                             {u.vendor_name && (
                                                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, marginTop: '2px' }}>
                                                     {isRTL ? 'المالك: ' : 'Owner: '}{u.vendor_name}
+                                                    <UnitOwnerNumber unit={u} isRTL={isRTL} />
                                                 </div>
                                             )}
                                         </td>
@@ -1886,6 +1888,7 @@ const UnitsRegistry = () => {
                                                 {selectedUnit.phase_name ? ` • ${selectedUnit.phase_name}` : ''}
                                                 {selectedUnit.building_name ? ` • ${selectedUnit.building_name}` : ''}
                                                 {selectedUnit.vendor_name ? ` • ${isRTL ? 'المالك' : 'Owner'}: ${selectedUnit.vendor_name}` : ''}
+                                                {selectedUnit.vendor_name ? <UnitOwnerNumber unit={selectedUnit} isRTL={isRTL} /> : null}
                                             </div>
                                             <h2 style={{ fontSize: '22px', margin: 0, fontWeight: 900, color: 'var(--text-main)', wordBreak: 'break-word', overflowWrap: 'anywhere', lineHeight: 1.3 }}>
                                                 {selectedUnit.name || (String(selectedUnit.unit_number).length > 15 ? selectedUnit.unit_number : t('realEstate.unitsRegistry.unitPrefix', { number: selectedUnit.unit_number }))}

@@ -164,6 +164,7 @@ exports.getUnits = async (req, res) => {
         query += ` ORDER BY COALESCE(proj.name, ru.project_name) DESC, ru.unit_number ASC, ru.name ASC`;
 
         const result = await db.query(query, params);
+        await require('../services/ownerPhonePrivacyService').applyToUnits(req.user, result.rows || []);
         res.json({ status: 'success', data: result.rows || [] });
     } catch (err) {
         console.error('[Units API Error]:', err.message);
@@ -934,6 +935,7 @@ exports.getUnitById = async (req, res) => {
             return res.status(404).json({ status: 'error', message: 'Unit not found or unauthorized' });
         }
 
+        await require('../services/ownerPhonePrivacyService').applyToUnits(req.user, [result.rows[0]]);
         res.json({ status: 'success', data: result.rows[0] });
     } catch (err) {
         console.error('[Unit Detail Error]:', err.message);
@@ -1274,6 +1276,7 @@ exports.getUnitOverview = async (req, res) => {
 
         const activeReservationDeal = scopedDeals.find(d => d.is_active && d.is_unit_reservation) || null;
 
+        await require('../services/ownerPhonePrivacyService').applyToUnits(req.user, [unit]);
         res.json({
             status: 'success',
             data: {
@@ -1305,6 +1308,11 @@ exports.getUnitOverview = async (req, res) => {
                     responsible_person_name: unit.responsible_person_name,
                     vendor_id: unit.vendor_id,
                     vendor_name: unit.vendor_name,
+                    vendor_id: unit.vendor_id,
+                    vendor_phone: unit.vendor_phone,
+                    vendor_phone_hidden: unit.vendor_phone_hidden,
+                    my_number_request: unit.my_number_request,
+                    my_number_request_id: unit.my_number_request_id,
                     pf_external_listing_id: unit.pf_external_listing_id || null,
                     pf_reference_code: unit.pf_reference_code || null,
                     pf_publication_status: unit.pf_publication_status || null,
