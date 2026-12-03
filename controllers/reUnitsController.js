@@ -311,7 +311,7 @@ exports.createUnit = async (req, res) => {
 // path, done client-side).
 // ---------------------------------------------------------------------------
 
-const BULK_IMPORT_MAX_ROWS = 200;
+const BULK_IMPORT_MAX_ROWS = 1000;
 
 // Normalize a lookup name so small Arabic/English spelling differences still match.
 const bulkNormalizeName = (val) => String(val === undefined || val === null ? '' : val)

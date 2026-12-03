@@ -470,7 +470,7 @@ exports.createCustomer = async (req, res) => {
 // duplicate customers silently.
 // ---------------------------------------------------------------------------
 
-const BULK_CUSTOMER_MAX_ROWS = 500;
+const BULK_CUSTOMER_MAX_ROWS = 1000;
 
 const bulkNormName = (val) => String(val === undefined || val === null ? '' : val)
   .normalize('NFKC')

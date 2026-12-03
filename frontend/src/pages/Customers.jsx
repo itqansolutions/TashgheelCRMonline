@@ -220,7 +220,7 @@ const Customers = ({ mode = 'customers' }) => {
   // ------------------------------------------------------------------
   // Bulk Excel import (Ali 2026-11-29)
   // ------------------------------------------------------------------
-  const IMPORT_MAX_ROWS = 500;
+  const IMPORT_MAX_ROWS = 1000;
   const bulkNorm = (v) => String(v === undefined || v === null ? '' : v)
     .normalize('NFKC')
     .replace(/[\u064B-\u0652\u0640]/g, '')
@@ -272,7 +272,7 @@ const Customers = ({ mode = 'customers' }) => {
       [isRTL ? '• الحالة: محتمل، نشط، غير نشط (lead, active, inactive). الافتراضي: محتمل.' : '• Status: lead, active, inactive. Default: lead.'],
       [isRTL ? '• المصدر والتصنيف والمنطقة والمسؤول لازم يكونوا مسجلين في النظام بنفس الاسم.' : '• Source, classification, area and manager must already exist in the system under the same name.'],
       [isRTL ? '• لو رقم التليفون أو الإيميل موجود قبل كده في النظام (أو متكرر جوه الملف) الصف هيتخطى وهيظهر في النتيجة، حتى لا يتكرر العملاء.' : '• If the phone or email already exists in the CRM (or repeats inside the file) the row is skipped and listed in the result, so customers are never duplicated.'],
-      [isRTL ? '• حد أقصى 500 عميل في المرة الواحدة.' : '• Up to 500 customers per import.'],
+      [isRTL ? '• حد أقصى 1000 عميل في المرة الواحدة.' : '• Up to 1000 customers per import.'],
       [isRTL ? '• احذف صف المثال قبل الرفع.' : '• Delete the example row before uploading.']
     ];
     const wsNotes = XLSX.utils.aoa_to_sheet(notes);

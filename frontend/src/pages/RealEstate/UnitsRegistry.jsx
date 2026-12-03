@@ -762,7 +762,7 @@ const UnitsRegistry = () => {
     // sheet, so the user picks the actual photo files (or their folder);
     // rows and files are matched by file name / relative path.
     // ------------------------------------------------------------------
-    const IMPORT_MAX_ROWS = 200;
+    const IMPORT_MAX_ROWS = 1000;
     const bulkNorm = (v) => String(v === undefined || v === null ? '' : v)
         .normalize('NFKC')
         .replace(/[\u064B-\u0652\u0640]/g, '')
@@ -814,7 +814,7 @@ const UnitsRegistry = () => {
             [text('• المطور والمالك والموظفون لازم يكونوا مسجلين في النظام بنفس الاسم.', '• Developer, vendor and employees must already exist in the system under the same name.')],
             [text('• نوع العرض: بيع أو ايجار (sale / rent). نوع العقار: Apartment, Villa, Commercial, Office (شقة، فيلا، تجاري، مكتب).', '• Offer type: sale or rent. Property type: Apartment, Villa, Commercial, Office.')],
             [text('• الصور: المتصفح لا يستطيع قراءة مسارات الملفات من على جهازك، لذلك اكتب في عمود "ملفات الصور" أسماء الملفات فقط مفصولة بفاصلة (مثال: unit1.jpg, unit2.jpg)، وبعد رفع الملف اختر الصور نفسها أو مجلدها من زرار اختيار الصور، وسيتم مطابقتها بالاسم ورفعها لكل وحدة تلقائياً.', '• Photos: the browser cannot read file paths from your device, so in the "photo files" column write only the file names separated by commas (e.g. unit1.jpg, unit2.jpg). After uploading the sheet, pick the photos themselves (or their folder) with the photo picker; they are matched by name and uploaded to each unit automatically.')],
-            [text('• حد أقصى 200 وحدة في المرة الواحدة، والصورة حتى 5MB.', '• Up to 200 units per import; each photo up to 5MB.')],
+            [text('• حد أقصى 1000 وحدة في المرة الواحدة، والصورة حتى 5MB.', '• Up to 1000 units per import; each photo up to 5MB.')],
             [text('• احذف صف المثال قبل الرفع.', '• Delete the example row before uploading.')]
         ];
         const wsNotes = XLSX.utils.aoa_to_sheet(notes);
